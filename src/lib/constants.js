@@ -18,6 +18,38 @@ export const EMOJIS = [
   "🍪", "☕", "🎮", "🎧", "📱", "💻", "📷", "🎬", "⚽", "🏀", "🎯", "🦄",
 ];
 
+/** Подарки, которые можно купить за Des. */
+export const GIFTS = [
+  { id: "rose", emoji: "🌹", name: "Роза", price: 50, bg: "linear-gradient(135deg,#f43f5e,#fb7185)" },
+  { id: "heart", emoji: "💖", name: "Сердце", price: 100, bg: "linear-gradient(135deg,#ec4899,#f472b6)" },
+  { id: "teddy", emoji: "🧸", name: "Мишка", price: 250, bg: "linear-gradient(135deg,#b45309,#f59e0b)" },
+  { id: "cake", emoji: "🎂", name: "Торт", price: 400, bg: "linear-gradient(135deg,#f59e0b,#fde68a)" },
+  { id: "bouquet", emoji: "💐", name: "Букет", price: 600, bg: "linear-gradient(135deg,#22c55e,#86efac)" },
+  { id: "ring", emoji: "💍", name: "Кольцо", price: 1200, bg: "linear-gradient(135deg,#67e8f9,#e0f2fe)" },
+  { id: "crown", emoji: "👑", name: "Корона", price: 2500, bg: "linear-gradient(135deg,#f59e0b,#fde047)" },
+  { id: "sportscar", emoji: "🏎️", name: "Болид", price: 4000, bg: "linear-gradient(135deg,#ef4444,#fb923c)" },
+  { id: "diamond", emoji: "💎", name: "Алмаз", price: 7000, bg: "linear-gradient(135deg,#38bdf8,#a5b4fc)" },
+  { id: "rocket", emoji: "🚀", name: "Ракета", price: 10000, bg: "linear-gradient(135deg,#6366f1,#22d3ee)" },
+  { id: "castle", emoji: "🏰", name: "Замок", price: 15000, bg: "linear-gradient(135deg,#8b5cf6,#f0abfc)" },
+  { id: "galaxy", emoji: "🌌", name: "Галактика", price: 25000, bg: "linear-gradient(135deg,#1e1b4b,#7c3aed)" },
+];
+
+export const START_DES = 500;
+
+/** Темы оформления. accent и accent2 задают цвет кнопок и ссылок. */
+export const THEMES = [
+  { id: "violet", name: "Фиолет", accent: "#7c5cff", accent2: "#22d3ee", bg: "#07070f", bg2: "#0d0d1c" },
+  { id: "ocean", name: "Океан", accent: "#0ea5e9", accent2: "#38bdf8", bg: "#04121f", bg2: "#071e33" },
+  { id: "sunset", name: "Закат", accent: "#ff5c9a", accent2: "#ffb35c", bg: "#120710", bg2: "#241020" },
+  { id: "emerald", name: "Изумруд", accent: "#10b981", accent2: "#a3e635", bg: "#04120d", bg2: "#092018" },
+  { id: "gold", name: "Золото", accent: "#f59e0b", accent2: "#fde68a", bg: "#120d04", bg2: "#221a0a" },
+  { id: "midnight", name: "Полночь", accent: "#475569", accent2: "#94a3b8", bg: "#05070d", bg2: "#0b1220" },
+];
+
+export function findTheme(id) {
+  return THEMES.find((t) => t.id === id) || THEMES[0];
+}
+
 /**
  * Название, аватар и данные собеседника для чата любого типа.
  */
@@ -68,8 +100,30 @@ export function formatTime(ts) {
   return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
 }
 
+export function formatWhen(ts) {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function isPremium(user) {
   return user?.premium === true;
+}
+
+export function isBanned(user) {
+  return user?.banned === true;
+}
+
+export function desBalance(user) {
+  const n = Number(user?.des);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 export function memberCount(chat) {
@@ -78,6 +132,10 @@ export function memberCount(chat) {
 
 export function previewText(msg, chat) {
   if (!msg) return "Нет сообщений";
+  if (msg.type === "gift") {
+    const g = msg.gift || {};
+    return `${msg.senderName || "Кто-то"}: подарок ${g.emoji || "🎁"} ${g.name || ""}`.trim();
+  }
   if (msg.type === "sticker") return `${msg.senderName || "Кто-то"}: стикер 🖼️`;
   const text = (msg.text || "").replace(/\s+/g, " ").trim();
   const short = text.length > 42 ? text.slice(0, 42) + "…" : text;
