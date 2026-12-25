@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { ref, onValue, query, orderByChild, limitToLast, set, update, remove } from "firebase/database";
+import {
+  ref,
+  onValue,
+  query,
+  orderByChild,
+  limitToLast,
+  set,
+  update,
+  remove,
+  push,
+  get,
+} from "firebase/database";
 import { auth, db } from "./firebase";
 import LoadingScreen from "./components/LoadingScreen";
 import AuthScreen from "./components/AuthScreen";
@@ -8,11 +19,29 @@ import Sidebar from "./components/Sidebar";
 import ChatView from "./components/ChatView";
 import AdminPanel from "./components/AdminPanel";
 import NewChatModal from "./components/NewChatModal";
-import SettingsModal from "./components/SettingsModal";
 import GiftShop from "./components/GiftShop";
+import BottomNav from "./components/BottomNav";
+import CallsTab from "./components/CallsTab";
+import SettingsScreen from "./components/SettingsScreen";
+import ProfileView from "./components/ProfileView";
 import SecurityGate, { BannedScreen } from "./components/SecurityGate";
-import { AVATARS, START_DES, findTheme } from "./lib/constants";
+import { AVATARS, START_DES, desBalance, findTheme } from "./lib/constants";
 import { getSessionId, describeDevice } from "./lib/security";
+
+const PHONE_DOMAIN = "phone.desatka.app";
+
+function saveAccount(profile) {
+  if (!profile) return;
+  const email = profile.email || profile.phone || "";
+  if (!email) return;
+  try {
+    const list = JSON.parse(localStorage.getItem("desatka_accounts") || "[]");
+    const next = [{ email, name: profile.name || email }, ...list.filter((a) => a.email !== email)].slice(0, 10);
+    localStorage.setItem("desatka_accounts", JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
 
 export default function App() {
   const [booted, setBooted] = useState(false);
@@ -30,11 +59,14 @@ export default function App() {
   const [privateData, setPrivateData] = useState(null);
   const [privateReady, setPrivateReady] = useState(false);
   const [unlockedUid, setUnlockedUid] = useState(null);
+  const [tab, setTab] = useState("chats");
   const [activeChatId, setActiveChatId] = useState(null);
+  const [viewUid, setViewUid] = useState(null);
   const [showNewChat, setShowNewChat] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [showShop, setShowShop] = useState(false);
+  const [shopTo, setShopTo] = useState("");
+  const [scheduled, setScheduled] = useState({});
   const [sid] = useState(getSessionId);
 
   const uid = user?.uid || null;
@@ -46,6 +78,16 @@ export default function App() {
       setUnlockedUid(null);
       setAuthReady(true);
     });
+    // Параметры ссылки: ?ref=uid (реферал) и ?u=uid (профиль по QR).
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const refParam = p.get("ref");
+      if (refParam) localStorage.setItem("desatka_ref", refParam);
+      const u = p.get("u");
+      if (u) setViewUid(u);
+    } catch {
+      // ignore
+    }
     return () => {
       clearTimeout(timer);
       unsub();
@@ -66,6 +108,8 @@ export default function App() {
       setPrivateData(null);
       setPrivateReady(false);
       setActiveChatId(null);
+      setViewUid(null);
+      setTab("chats");
       return;
     }
 
@@ -80,23 +124,29 @@ export default function App() {
           if (snap.exists()) {
             const val = snap.val() || {};
             if (typeof val.des !== "number") {
-              // Старым аккаунтам начисляем стартовый баланс один раз (разрешено правилами).
               update(profileRef, { des: START_DES }).catch(() => {});
             }
-            setProfile({
+            const p = {
               uid,
               ...val,
               des: typeof val.des === "number" ? val.des : START_DES,
-            });
+            };
+            setProfile(p);
+            saveAccount(p);
           } else if (user) {
-            const fallbackName = (user.displayName || (user.email || "user").split("@")[0]).trim();
             const email = user.email || "";
+            const fallbackName = (user.displayName || (email || "user").split("@")[0]).trim();
+            const isPhone = email.toLowerCase().endsWith("@" + PHONE_DOMAIN);
+            const phone = isPhone ? "+" + email.split("@")[0] : "";
             set(profileRef, {
               uid,
               name: fallbackName || "Пользователь",
               email,
               emailLower: email.toLowerCase(),
+              phone,
+              phoneVerified: isPhone,
               avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+              frame: "none",
               des: START_DES,
               rulesAccepted: true,
               rulesAcceptedAt: Date.now(),
@@ -105,7 +155,6 @@ export default function App() {
           }
         },
         () => {
-          // Нет доступа к базе (правила не опубликованы) — работаем с данными из Auth.
           setProfile({
             uid,
             name: user?.displayName || (user?.email || "user").split("@")[0],
@@ -154,6 +203,13 @@ export default function App() {
     );
     unsubs.push(
       onValue(
+        ref(db, `scheduled/${uid}`),
+        (s) => setScheduled(s.val() || {}),
+        () => {}
+      )
+    );
+    unsubs.push(
+      onValue(
         ref(db, `private/${uid}`),
         (s) => {
           setPrivateData(s.val() || {});
@@ -180,6 +236,85 @@ export default function App() {
     root.style.setProperty("--bg", t.bg);
     root.style.setProperty("--bg-2", t.bg2);
   }, [uid, settings?.theme]);
+
+  // Реферальная программа: +500 Des пригласившему при регистрации друга.
+  useEffect(() => {
+    if (!uid || !profile || !privateReady) return;
+    let refUid = null;
+    try {
+      refUid = localStorage.getItem("desatka_ref");
+    } catch {
+      // ignore
+    }
+    if (!refUid || refUid === uid) return;
+    if (profile.referredBy) {
+      try {
+        localStorage.removeItem("desatka_ref");
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (!users[refUid]) return;
+    (async () => {
+      try {
+        const exists = await get(ref(db, `referrals/${refUid}/${uid}`));
+        if (exists.exists()) {
+          try {
+            localStorage.removeItem("desatka_ref");
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        const nextDes = desBalance(users[refUid]) + 500;
+        await update(ref(db), {
+          [`referrals/${refUid}/${uid}`]: {
+            at: Date.now(),
+            bonus: 500,
+            credited: true,
+            name: profile.name || "",
+            uid,
+          },
+          [`users/${refUid}/des`]: nextDes,
+          [`users/${uid}/referredBy`]: refUid,
+        });
+        try {
+          localStorage.removeItem("desatka_ref");
+        } catch {
+          // ignore
+        }
+      } catch {
+        // правила могут ещё не пропускать — попробуем при следующем запуске
+      }
+    })();
+  }, [uid, profile, users, privateReady]);
+
+  // Отправка запланированных сообщений, пока приложение открыто.
+  useEffect(() => {
+    if (!uid || !profile) return;
+    const timer = setInterval(async () => {
+      const now = Date.now();
+      for (const [id, s] of Object.entries(scheduled || {})) {
+        if (s && s.at && s.at <= now && s.chatId) {
+          try {
+            await push(ref(db, `messages/${s.chatId}`), {
+              senderId: uid,
+              senderName: profile.name,
+              senderAvatar: profile.avatar || "🙂",
+              type: "text",
+              text: s.text || "",
+              createdAt: now,
+            });
+            await remove(ref(db, `scheduled/${uid}/${id}`));
+          } catch {
+            // попробуем позже
+          }
+        }
+      }
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [uid, profile, scheduled]);
 
   // Учёт активной сессии. Если запись сессии удалили из настроек, выходим.
   useEffect(() => {
@@ -293,45 +428,87 @@ export default function App() {
     : undefined;
 
   return (
-    <div className={"app-shell liquid" + (activeChat ? " has-chat" : "")} style={shellStyle}>
-      <Sidebar
-        profile={profile}
-        users={users}
-        chats={chatList}
-        lastMsgs={lastMsgs}
-        activeChatId={activeChatId}
-        onSelect={setActiveChatId}
-        onNew={() => setShowNewChat(true)}
-        onAdmin={() => setShowAdmin(true)}
-        onShop={() => setShowShop(true)}
-        onSettings={() => setShowSettings(true)}
-        onLogout={() => signOut(auth)}
-        isAdmin={adminUid === uid}
-      />
+    <div
+      className={"app-shell liquid tab-" + tab + (activeChat && tab === "chats" ? " has-chat" : "")}
+      style={shellStyle}
+    >
+      {tab === "chats" && (
+        <>
+          <Sidebar
+            profile={profile}
+            users={users}
+            chats={chatList}
+            lastMsgs={lastMsgs}
+            activeChatId={activeChatId}
+            onSelect={setActiveChatId}
+            onNew={() => setShowNewChat(true)}
+            onAdmin={() => setShowAdmin(true)}
+            onLogout={() => signOut(auth)}
+            onProfile={() => setViewUid(uid)}
+            isAdmin={adminUid === uid}
+          />
 
-      {activeChat ? (
-        <ChatView
-          key={activeChat.id}
-          chat={activeChat}
+          {activeChat ? (
+            <ChatView
+              key={activeChat.id}
+              chat={activeChat}
+              profile={profile}
+              users={users}
+              stickers={stickers}
+              settings={settings}
+              onBack={() => setActiveChatId(null)}
+            />
+          ) : (
+            <div className="chat-placeholder">
+              <div className="placeholder-brand">Desatka</div>
+              <h2>Выбери чат</h2>
+              <p>
+                Нажми «＋», чтобы начать личную переписку, собрать группу, создать канал или бота.
+                Подарки за Des — в разделе «Настройки → Подарки».
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "calls" && <CallsTab uid={uid} settings={settings} />}
+
+      {tab === "settings" && (
+        <SettingsScreen
+          uid={uid}
           profile={profile}
           users={users}
-          stickers={stickers}
-          onBack={() => setActiveChatId(null)}
+          chats={chatList}
+          settings={settings}
+          security={security}
+          sid={sid}
+          isAdmin={adminUid === uid}
+          onLogout={() => signOut(auth)}
+          onShop={() => {
+            setShopTo("");
+            setShowShop(true);
+          }}
+          onOpenProfile={(id) => setViewUid(id)}
+          onOpenCalls={() => setTab("calls")}
+          onAdmin={() => setShowAdmin(true)}
         />
-      ) : (
-        <div className="chat-placeholder">
-          <div className="placeholder-brand">⚡ Desatka</div>
-          <div className="placeholder-orbit">
-            <span className="placeholder-ring" />
-            <span className="placeholder-icon">⚡</span>
-          </div>
-          <h2>Выбери чат слева</h2>
-          <p>
-            Или нажми «＋», чтобы начать личную переписку, собрать группу, создать канал или бота. В
-            магазине 🎁 можно купить подарки за Des.
-          </p>
-        </div>
       )}
+
+      {viewUid && (
+        <ProfileView
+          targetUid={viewUid}
+          me={profile}
+          users={users}
+          onClose={() => setViewUid(null)}
+          onOpenUid={(id) => setViewUid(id)}
+          onGift={(id) => {
+            setShopTo(id || "");
+            setShowShop(true);
+          }}
+        />
+      )}
+
+      <BottomNav tab={tab} onChange={setTab} />
 
       {showNewChat && (
         <NewChatModal
@@ -340,6 +517,7 @@ export default function App() {
           onClose={() => setShowNewChat(false)}
           onCreated={(id) => {
             setShowNewChat(false);
+            setTab("chats");
             setActiveChatId(id);
           }}
         />
@@ -359,22 +537,17 @@ export default function App() {
         <GiftShop
           profile={profile}
           users={users}
-          onClose={() => setShowShop(false)}
+          initialRecipient={shopTo}
+          onClose={() => {
+            setShowShop(false);
+            setShopTo("");
+          }}
           onSent={(chatId) => {
             setShowShop(false);
+            setShopTo("");
+            setTab("chats");
             setActiveChatId(chatId);
           }}
-        />
-      )}
-
-      {showSettings && (
-        <SettingsModal
-          uid={uid}
-          profile={profile}
-          settings={settings}
-          security={security}
-          sid={sid}
-          onClose={() => setShowSettings(false)}
         />
       )}
     </div>
