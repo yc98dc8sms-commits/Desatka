@@ -238,7 +238,15 @@ export default function ChatView({ chat, profile, users, stickers, onBack }) {
                   </div>
                 )}
 
-                {m.type === "sticker" && m.sticker ? (
+                {m.type === "gift" && m.gift ? (
+                  <div className="gift-bubble">
+                    <span className="gift-emoji">{m.gift.emoji || "🎁"}</span>
+                    <span className="gift-info">
+                      <span className="gift-title">Подарок «{m.gift.name || "Подарок"}»</span>
+                      <span className="gift-price">💎 {m.gift.price || 0} Des</span>
+                    </span>
+                  </div>
+                ) : m.type === "sticker" && m.sticker ? (
                   <div
                     className={"sticker-bubble" + (Number(m.sticker.bg) < 0 ? " sticker-plain" : "")}
                     style={
