@@ -3,12 +3,12 @@ import { ref, get, set, update, push } from "firebase/database";
 import { db } from "../firebase";
 import { GIFTS, desBalance, isPremium } from "../lib/constants";
 
-export default function GiftShop({ profile, users, onClose, onSent }) {
+export default function GiftShop({ profile, users, initialRecipient, onClose, onSent }) {
   const uid = profile.uid;
   const balance = desBalance(profile);
   const [search, setSearch] = useState("");
   const [giftId, setGiftId] = useState(GIFTS[0].id);
-  const [recipient, setRecipient] = useState("");
+  const [recipient, setRecipient] = useState(initialRecipient || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -81,6 +81,16 @@ export default function GiftShop({ profile, users, onClose, onSent }) {
         text: `${profile.name} дарит подарок «${gift.name}»`,
         gift: { id: gift.id, emoji: gift.emoji, name: gift.name, price: gift.price },
         createdAt: now,
+      });
+      await push(ref(db, `gifts/${recipient}`), {
+        giftId: gift.id,
+        emoji: gift.emoji,
+        name: gift.name,
+        price: gift.price,
+        from: uid,
+        fromName: profile.name,
+        at: now,
+        upgraded: false,
       });
       const nextBalance = Math.max(0, balance - gift.price);
       await update(ref(db, `users/${uid}`), { des: nextBalance });

@@ -4,6 +4,7 @@ import {
   chatTypeIcon,
   desBalance,
   formatTime,
+  frameClass,
   isPremium,
   previewText,
 } from "../lib/constants";
@@ -25,9 +26,8 @@ export default function Sidebar({
   onSelect,
   onNew,
   onAdmin,
-  onShop,
-  onSettings,
   onLogout,
+  onProfile,
   isAdmin,
 }) {
   const [tab, setTab] = useState("all");
@@ -54,12 +54,12 @@ export default function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
-        <div className="me">
-          <span className={"avatar avatar-lg" + (premium ? " avatar-premium" : "")}>
+        <button type="button" className="me me-btn" onClick={onProfile} title="Открыть профиль">
+          <span className={"avatar avatar-lg " + frameClass(profile.frame)}>
             {profile.avatar || "🙂"}
           </span>
           <div className="me-info">
-            <div className="me-brand">⚡ Desatka</div>
+            <div className="me-brand">Desatka</div>
             <div className="me-name-row">
               <span className={"me-name" + (premium ? " name-premium" : "")}>
                 {profile.name}
@@ -70,9 +70,9 @@ export default function Sidebar({
                 </span>
               )}
             </div>
-            <div className="me-email">{profile.email || "без email"}</div>
+            <div className="me-email">{profile.phone || profile.email || "без email"}</div>
           </div>
-        </div>
+        </button>
         <div className="sidebar-actions">
           <button className="btn-icon" onClick={onNew} title="Новый чат" aria-label="Новый чат">
             ＋
@@ -95,11 +95,8 @@ export default function Sidebar({
         <span className="des-chip" title="Внутренняя валюта Desatka">
           💎 {des} Des
         </span>
-        <button className="btn-icon" onClick={onShop} title="Подарки за Des" aria-label="Подарки за Des">
-          🎁
-        </button>
-        <button className="btn-icon" onClick={onSettings} title="Настройки" aria-label="Настройки">
-          ⚙️
+        <button type="button" className="btn-icon" onClick={onProfile} title="Мой профиль и QR-код">
+          ▦
         </button>
       </div>
 
@@ -145,7 +142,7 @@ export default function Sidebar({
               className={"chat-item" + (chat.id === activeChatId ? " chat-item-active" : "")}
               onClick={() => onSelect(chat.id)}
             >
-              <span className={"avatar avatar-md" + (peerPremium ? " avatar-premium" : "")}>
+              <span className={"avatar avatar-md " + (chat.type === "direct" ? frameClass(d.peer?.frame) : "")}>
                 {d.avatar}
               </span>
               <span className="chat-item-body">
