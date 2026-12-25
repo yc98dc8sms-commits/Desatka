@@ -61,8 +61,8 @@ export default function LoadingScreen({ caption = "Загрузка мессен
           </span>
         </div>
 
-        <h1 className="splash-title">Импульс</h1>
-        <p className="splash-subtitle">Сообщения. Стикеры. Твой ритм.</p>
+        <h1 className="splash-title">Desatka</h1>
+        <p className="splash-subtitle">Сообщения. Подарки. Твой стиль.</p>
 
         <div className="splash-dots" aria-hidden="true">
           <span />
