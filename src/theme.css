@@ -1,0 +1,405 @@
+/* ============ Liquid Glass нижнее меню + стандартная светлая тема ============ */
+
+/* Liquid Glass как на фото: широкая полупрозрачная капсула, размытие, блик сверху,
+   выбранный пункт — тёмная пилюля, значки и подписи белые (тёмная тема) или чёрные (светлая). */
+.bottom-nav {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px));
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 7px;
+  border-radius: 999px;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 44px rgba(0, 0, 0, 0.5);
+  z-index: 60;
+  isolation: isolate;
+}
+
+.nav-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.18s ease, color 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-icon-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  color: inherit;
+}
+
+.nav-svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  fill: currentColor;
+}
+
+.nav-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  line-height: 1;
+  overflow: hidden;
+  background: linear-gradient(135deg, #7c5cff, #22d3ee);
+}
+
+.nav-label {
+  line-height: 1;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.nav-item-active {
+  background: linear-gradient(180deg, rgba(6, 8, 14, 0.9), rgba(6, 8, 14, 0.78));
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.nav-badge {
+  position: absolute;
+  top: -8px;
+  right: -13px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(24, 24, 28, 0.65);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.nav-item-active::after { display: none; }
+
+/* ============ Стандартная светлая тема: чёрное на белом ============ */
+html[data-mode="light"] {
+  --text: #0b0b0c;
+  --muted: rgba(0, 0, 0, 0.56);
+  --glass: rgba(0, 0, 0, 0.045);
+  --glass-2: rgba(0, 0, 0, 0.08);
+  --border: rgba(0, 0, 0, 0.12);
+  --liquid-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.5));
+  --liquid-edge: rgba(0, 0, 0, 0.1);
+  --liquid-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(0, 0, 0, 0.04);
+  color-scheme: light;
+}
+
+html[data-mode="light"] body {
+  color: var(--text);
+  background: var(--bg);
+}
+
+html[data-mode="light"] .app-shell.liquid {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--violet) 10%, transparent), transparent 46%),
+    radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 46%);
+  color: var(--text);
+}
+
+/* Нижнее меню: светлое стекло, чёрные значки, выбранный пункт — чёрная пилюля. */
+html[data-mode="light"] .bottom-nav {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.62) 40%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.05),
+    0 16px 38px rgba(0, 0, 0, 0.18);
+}
+
+html[data-mode="light"] .nav-item {
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .nav-item-active {
+  background: linear-gradient(180deg, #111114, #000000);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+html[data-mode="light"] .nav-badge {
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+/* Панели и карточки. */
+html[data-mode="light"] .app-shell.liquid .sidebar {
+  box-shadow: var(--liquid-highlight), 10px 0 40px rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+html[data-mode="light"] .app-shell.liquid .chat-head,
+html[data-mode="light"] .app-shell.liquid .composer,
+html[data-mode="light"] .app-shell.liquid .channel-lock {
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+html[data-mode="light"] .app-shell.liquid .msg-bubble {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: #0b0b0c;
+  box-shadow: var(--liquid-highlight), 0 8px 22px rgba(0, 0, 0, 0.08);
+}
+
+html[data-mode="light"] .app-shell.liquid .msg-own .msg-bubble {
+  background: linear-gradient(135deg, #17171b, #3b3b44);
+  border-color: rgba(0, 0, 0, 0.3);
+  color: #ffffff;
+  box-shadow: var(--liquid-highlight), 0 10px 24px rgba(0, 0, 0, 0.22);
+}
+
+html[data-mode="light"] .app-shell.liquid .msg-bot .msg-bubble {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.16);
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .app-shell.liquid .btn-icon,
+html[data-mode="light"] .modal-backdrop .btn-icon,
+html[data-mode="light"] .gate .btn-icon {
+  background: linear-gradient(150deg, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.02));
+  border-color: rgba(0, 0, 0, 0.12);
+  color: #0b0b0c;
+  box-shadow: var(--liquid-highlight);
+}
+
+html[data-mode="light"] .screen,
+html[data-mode="light"] .profile-screen,
+html[data-mode="light"] .card,
+html[data-mode="light"] .set-card,
+html[data-mode="light"] .modal,
+html[data-mode="light"] .chat-placeholder,
+html[data-mode="light"] .chat-view {
+  color: var(--text);
+}
+
+html[data-mode="light"] .card,
+html[data-mode="light"] .set-card,
+html[data-mode="light"] .call-row,
+html[data-mode="light"] .gift-item,
+html[data-mode="light"] .shop-item,
+html[data-mode="light"] .referral-link,
+html[data-mode="light"] .melody-btn,
+html[data-mode="light"] .profile-action,
+html[data-mode="light"] .profile-hero,
+html[data-mode="light"] .frame-btn,
+html[data-mode="light"] .avatar-pick-btn,
+html[data-mode="light"] .settings-info-card {
+  background: rgba(0, 0, 0, 0.035);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+html[data-mode="light"] .profile-hero {
+  background: linear-gradient(160deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.015));
+}
+
+html[data-mode="light"] .set-row {
+  border-bottom-color: rgba(0, 0, 0, 0.07);
+}
+
+html[data-mode="light"] .set-row:active,
+html[data-mode="light"] .chat-item:hover,
+html[data-mode="light"] .chat-item:active {
+  background: rgba(0, 0, 0, 0.045);
+}
+
+html[data-mode="light"] .app-shell.liquid .chat-item-active {
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+html[data-mode="light"] .screen-sub,
+html[data-mode="light"] .settings-user-sub,
+html[data-mode="light"] .section-label,
+html[data-mode="light"] .set-row-sub,
+html[data-mode="light"] .set-row-chevron,
+html[data-mode="light"] .call-sub,
+html[data-mode="light"] .profile-meta,
+html[data-mode="light"] .profile-bio,
+html[data-mode="light"] .gift-from,
+html[data-mode="light"] .gift-serial-old,
+html[data-mode="light"] .shop-desc,
+html[data-mode="light"] .chat-sub,
+html[data-mode="light"] .chat-item-time,
+html[data-mode="light"] .chat-item-last,
+html[data-mode="light"] .me-email,
+html[data-mode="light"] .settings-muted,
+html[data-mode="light"] .settings-hint,
+html[data-mode="light"] .panel-empty,
+html[data-mode="light"] .empty-list,
+html[data-mode="light"] .messages-empty,
+html[data-mode="light"] .chat-placeholder p,
+html[data-mode="light"] .chat-placeholder h2,
+html[data-mode="light"] .modal-foot,
+html[data-mode="light"] .msg-author {
+  color: rgba(0, 0, 0, 0.56);
+}
+
+html[data-mode="light"] .chat-item-name,
+html[data-mode="light"] .chat-title,
+html[data-mode="light"] .me-name,
+html[data-mode="light"] .card-title,
+html[data-mode="light"] .set-row-title,
+html[data-mode="light"] .settings-user-name,
+html[data-mode="light"] .screen-head h2,
+html[data-mode="light"] .profile-name,
+html[data-mode="light"] .call-title {
+  color: var(--text);
+}
+
+html[data-mode="light"] .tabs,
+html[data-mode="light"] .panel-tabs,
+html[data-mode="light"] .modal-tabs {
+  background: rgba(0, 0, 0, 0.045);
+}
+
+html[data-mode="light"] .tab {
+  color: rgba(0, 0, 0, 0.7);
+}
+
+html[data-mode="light"] .tab-active {
+  color: #ffffff;
+}
+
+html[data-mode="light"] .btn-ghost {
+  background: rgba(0, 0, 0, 0.045);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .btn-ghost:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+html[data-mode="light"] .search,
+html[data-mode="light"] .composer-input,
+html[data-mode="light"] .field input,
+html[data-mode="light"] .field textarea,
+html[data-mode="light"] .field select,
+html[data-mode="light"] .settings-pane select,
+html[data-mode="light"] .settings-pane textarea,
+html[data-mode="light"] .settings-pane input[type="text"],
+html[data-mode="light"] .settings-pane input[type="tel"],
+html[data-mode="light"] .settings-pane input[type="number"],
+html[data-mode="light"] .settings-pane input[type="url"],
+html[data-mode="light"] .settings-pane input[type="datetime-local"],
+html[data-mode="light"] .profile-edit input,
+html[data-mode="light"] .scan-card input {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.13);
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .settings-pane select option {
+  background: #ffffff;
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .modal {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.97), rgba(240, 240, 245, 0.92));
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 34px 90px rgba(0, 0, 0, 0.25);
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .modal-foot {
+  border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+html[data-mode="light"] .modal-backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+html[data-mode="light"] .profile-screen {
+  background: var(--bg);
+  background-image: radial-gradient(ellipse at 50% 0%, rgba(0, 0, 0, 0.05), transparent 55%);
+  color: var(--text);
+}
+
+html[data-mode="light"] .profile-action,
+html[data-mode="light"] .melody-btn,
+html[data-mode="light"] .frame-btn,
+html[data-mode="light"] .avatar-pick-btn {
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .melody-btn-active {
+  background: linear-gradient(135deg, #111111, #444444);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+html[data-mode="light"] .featured-gift {
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.14);
+}
+
+html[data-mode="light"] .incoming-call-code b {
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+html[data-mode="light"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.26);
+}
