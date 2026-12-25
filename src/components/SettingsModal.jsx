@@ -91,7 +91,7 @@ export default function SettingsModal({ uid, profile, settings, security, sid, o
 
 /* ================== Темы и фото-фон ================== */
 
-function ThemesTab({ uid, settings }) {
+export function ThemesTab({ uid, settings }) {
   const themeId = settings?.theme || "violet";
   const [bgUrl, setBgUrl] = useState("");
   const [dim, setDim] = useState(typeof settings?.dim === "number" ? settings.dim : 0.45);
@@ -259,7 +259,7 @@ function ThemesTab({ uid, settings }) {
 
 /* ================== Смена пароля ================== */
 
-function AccountTab({ profile }) {
+export function AccountTab({ profile }) {
   const [oldPass, setOldPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -369,7 +369,7 @@ function AccountTab({ profile }) {
 
 /* ================== 2FA и облачный пароль ================== */
 
-function SecurityTab({ uid, profile, security }) {
+export function SecurityTab({ uid, profile, security }) {
   const hasCloud = !!security?.cloudHash;
   const totpEnabled = security?.totpEnabled === true;
   const totpSecret = security?.totpSecret || "";
@@ -655,7 +655,7 @@ function SecurityTab({ uid, profile, security }) {
 
 /* ================== Сессии ================== */
 
-function SessionsTab({ uid, sid }) {
+export function SessionsTab({ uid, sid }) {
   const [sessions, setSessions] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
