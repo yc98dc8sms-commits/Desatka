@@ -39,13 +39,6 @@ const OTHER_ROWS = [
     sub: "Профиль компании, магазин и быстрые ответы",
   },
   {
-    id: "verify",
-    icon: "✅",
-    color: "#3498db",
-    title: "Верификация аккаунта",
-    sub: "Отправить заявку",
-  },
-  {
     id: "faq",
     icon: "❓",
     color: "#9b59b6",
@@ -108,7 +101,6 @@ export default function SettingsScreen({
       lock: "Блокировка и вход",
       lang: "Язык приложения",
       business: "Для бизнеса",
-      verify: "Верификация аккаунта",
       faq: "Вопросы и ответы",
       privacy: "Политика конфиденциальности",
       gifts: "Подарки",
@@ -135,13 +127,8 @@ export default function SettingsScreen({
           {sub === "design" && <ThemesTab uid={uid} settings={settings} />}
           {sub === "gifts" && <GiftCenter me={profile} onShop={onShop} />}
           {sub === "referral" && <ReferralPanel uid={uid} users={users} />}
-          {sub === "business" && <BusinessPanel uid={uid} profile={profile} onVerify={() => setSub("verify")} />}
-          {sub === "verify" && (
-            <VerifyPanel uid={uid} profile={profile} users={users} onOpenCalls={onOpenCalls} />
-          )}
-          {sub === "phone" && (
-            <VerifyPanel uid={uid} profile={profile} users={users} onOpenCalls={onOpenCalls} />
-          )}
+          {sub === "business" && <BusinessPanel uid={uid} profile={profile} onVerify={() => setSub("phone")} />}
+          {sub === "phone" && <PhonePanel uid={uid} profile={profile} users={users} />}
           {sub === "faq" && <FaqPanel />}
           {sub === "privacy" && <PrivacyPanel />}
           {sub === "lang" && (
@@ -163,7 +150,7 @@ export default function SettingsScreen({
       icon: "📱",
       color: "#3498db",
       title: "Номер телефона",
-      sub: profile.phoneVerified ? `Привязан: ${profile.phone}` : "Привязать номер к аккаунту",
+      sub: profile.phone ? `Номер: ${profile.phone}` : "Указать номер телефона",
     },
     { id: "logout", icon: "↩️", color: "#7f8c8d", title: "Выйти" },
     { id: "accounts", icon: "👥", color: "#00a8e8", title: "Мои аккаунты", sub: "Быстрое переключение, до 10 аккаунтов" },
@@ -554,7 +541,7 @@ function BusinessPanel({ uid, profile, onVerify }) {
     setError("");
     setOk("");
     if (!verified) {
-      setError("Сначала подтверди номер телефона в разделе «Верификация аккаунта».");
+      setError("Сначала укажи номер телефона в разделе «Номер телефона».");
       return;
     }
     try {
@@ -575,7 +562,7 @@ function BusinessPanel({ uid, profile, onVerify }) {
     setError("");
     setOk("");
     if (!verified) {
-      setError("Товары можно добавлять только после верификации по номеру телефона.");
+      setError("Товары можно добавлять после указания номера телефона.");
       return;
     }
     if (!pName.trim()) {
@@ -614,13 +601,13 @@ function BusinessPanel({ uid, profile, onVerify }) {
     <div className="settings-pane">
       {!verified && (
         <div className="card lock-card">
-          <div className="card-title">🔒 Нужна верификация по номеру телефона</div>
+          <div className="card-title">📱 Укажи номер телефона</div>
           <p className="settings-hint">
             Профиль компании, автоответчик и магазин товаров откроются после того, как ты
-            подтвердишь номер телефона.
+            укажешь номер телефона.
           </p>
           <button type="button" className="btn-primary btn-small" onClick={onVerify}>
-            Пройти верификацию
+            Указать номер
           </button>
         </div>
       )}
@@ -654,7 +641,7 @@ function BusinessPanel({ uid, profile, onVerify }) {
       <div className="card">
         <div className="card-title">🛍 Магазин товаров</div>
         {!verified ? (
-          <div className="settings-muted">Добавление товаров доступно после верификации.</div>
+          <div className="settings-muted">Добавление товаров доступно после указания номера телефона.</div>
         ) : (
           <>
             <div className="inline-row">
@@ -691,35 +678,20 @@ function BusinessPanel({ uid, profile, onVerify }) {
   );
 }
 
-/* ================== Верификация по номеру телефона ================== */
+/* ================== Номер телефона ================== */
 
 function normalizePhone(v) {
   const d = String(v || "").replace(/\D/g, "");
   return d ? "+" + d.slice(0, 15) : "";
 }
 
-function VerifyPanel({ uid, profile, users, onOpenCalls }) {
+function PhonePanel({ uid, profile, users }) {
   const [phone, setPhone] = useState(profile?.phone || "");
-  const [sentCode, setSentCode] = useState("");
-  const [sentPhone, setSentPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [calls, setCalls] = useState({});
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const unsub = onValue(
-      ref(db, `calls/${uid}`),
-      (s) => setCalls(s.val() || {}),
-      () => {}
-    );
-    return unsub;
-  }, [uid]);
-
-  const verified = profile?.phoneVerified === true;
-
-  async function callMe() {
+  async function save() {
     setError("");
     setOk("");
     const clean = normalizePhone(phone);
@@ -727,63 +699,19 @@ function VerifyPanel({ uid, profile, users, onOpenCalls }) {
       setError("Введи номер телефона, например +7 999 123-45-67.");
       return;
     }
-    setBusy(true);
-    try {
-      const c = String(Math.floor(100000 + Math.random() * 900000));
-      await push(ref(db, `calls/${uid}`), {
-        kind: "verify",
-        title: "Входящий звонок — подтверждение номера",
-        phone: clean,
-        code: c,
-        at: Date.now(),
-      });
-      setSentCode(c);
-      setSentPhone(clean);
-      setOk("Звонок с кодом отправлен. Открой вкладку «Звонки» и посмотри код.");
-    } catch (err) {
-      setError("Не удалось отправить звонок: " + (err.message || "ошибка"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirm() {
-    setError("");
-    setOk("");
-    const clean = normalizePhone(phone);
-    if (verified && clean === normalizePhone(profile.phone)) {
-      setOk("Номер уже подтверждён.");
-      return;
-    }
     const taken = Object.entries(users || {}).some(
-      ([id, u]) => id !== uid && u && u.phoneVerified === true && normalizePhone(u.phone) === clean
+      ([id, u]) => id !== uid && u && normalizePhone(u.phone) === clean
     );
     if (taken) {
-      setError("Этот номер уже привязан к другому аккаунту.");
-      return;
-    }
-    const latest = Object.entries(calls || {})
-      .map(([id, c]) => ({ id, ...(c || {}) }))
-      .filter((c) => c && c.kind === "verify" && c.code && normalizePhone(c.phone) === clean)
-      .sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-    const expected = latest?.code || (clean === sentPhone ? sentCode : "");
-    if (!expected) {
-      setError("Сначала запроси звонок с кодом.");
-      return;
-    }
-    if (String(code).replace(/\D/g, "").length !== 6 || code !== expected) {
-      setError("Неверный код. Посмотри код во вкладке «Звонки».");
+      setError("Этот номер уже указан в другом аккаунте.");
       return;
     }
     setBusy(true);
     try {
       await update(ref(db, `users/${uid}`), { phone: clean, phoneVerified: true });
-      if (latest?.id) {
-        update(ref(db, `calls/${uid}/${latest.id}`), { used: true }).catch(() => {});
-      }
-      setOk("Номер привязан! Для бизнеса открыты автоответчик и магазин.");
+      setOk("Номер сохранён. Для бизнеса открыты автоответчик и магазин.");
     } catch (err) {
-      setError("Не удалось подтвердить номер: " + (err.message || "ошибка"));
+      setError("Не удалось сохранить номер: " + (err.message || "ошибка"));
     } finally {
       setBusy(false);
     }
@@ -792,15 +720,11 @@ function VerifyPanel({ uid, profile, users, onOpenCalls }) {
   return (
     <div className="settings-pane">
       <div className="card">
-        <div className="card-title">📱 Привязка номера телефона</div>
+        <div className="card-title">📱 Номер телефона</div>
         <p className="settings-hint">
-          Аккаунт, созданный через почту, можно привязать к номеру телефона. Код подтверждения
-          приходит входящим звонком во вкладку «Звонки». После привязки откроются профиль
+          Укажи номер телефона. Он покажется в профиле. После сохранения откроются профиль
           компании, автоответчик и магазин товаров.
         </p>
-        <span className={"status-pill " + (verified ? "status-on" : "status-off")}>
-          {verified ? `Номер подтверждён: ${profile.phone}` : "Номер не подтверждён"}
-        </span>
         <label className="field">
           <span>Номер телефона</span>
           <input
@@ -809,42 +733,17 @@ function VerifyPanel({ uid, profile, users, onOpenCalls }) {
             onChange={(e) => setPhone(e.target.value)}
             placeholder="+7 999 123-45-67"
             autoComplete="tel"
-            disabled={verified}
           />
         </label>
-        {!verified && (
-          <div className="settings-actions">
-            <button type="button" className="btn-primary btn-small" disabled={busy} onClick={callMe}>
-              📞 Получить звонок с кодом
-            </button>
-            <button type="button" className="btn-ghost btn-small" onClick={onOpenCalls}>
-              Открыть «Звонки»
-            </button>
-          </div>
-        )}
-        {!verified && (
-          <label className="field">
-            <span>Код из звонка</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              placeholder="6 цифр"
-            />
-          </label>
-        )}
         {error && (
           <div className="auth-error" role="alert">
             {error}
           </div>
         )}
         {ok && <div className="ok-msg">{ok}</div>}
-        {!verified && (
-          <button type="button" className="btn-primary btn-small" disabled={busy} onClick={confirm}>
-            Подтвердить номер
-          </button>
-        )}
+        <button type="button" className="btn-primary btn-small" disabled={busy} onClick={save}>
+          Сохранить номер
+        </button>
       </div>
     </div>
   );
@@ -857,7 +756,7 @@ const FAQ = [
   ["Как улучшить подарок?", "В разделе Подарки нажми «Улучшить» под обычным подарком. Это стоит 1000 Des. Подарок получит уникальный номер, модель, фон и эффект."],
   ["Как поставить подарок рядом с именем?", "Нужен премиум. В разделе Подарки нажми «К имени». Можно поставить до 3 подарков."],
   ["Как пригласить друга?", "Настройки → Реферальная программа → скопируй ссылку. Когда друг зарегистрируется по ней, ты получишь 500 Des."],
-  ["Как подтвердить номер телефона?", "Настройки → Верификация аккаунта. Запроси звонок с кодом и посмотри код во вкладке «Звонки»."],
+  ["Как указать номер телефона?", "Настройки → Аккаунт → «Номер телефона». Введи номер и нажми «Сохранить номер». Подтверждение кодом не нужно."],
   ["Как открыть профиль по QR-коду?", "В профиле нажми «QR-код». Внизу профиля есть «Сканировать QR»."],
 ];
 
