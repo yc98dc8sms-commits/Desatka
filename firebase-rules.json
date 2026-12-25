@@ -14,7 +14,60 @@
       ".read": "auth != null",
       "$uid": {
         ".write": "auth != null && (root.child('config/admin').val() === auth.uid || (auth.uid === $uid && newData.child('premium').val() === data.child('premium').val() && newData.child('banned').val() === data.child('banned').val() && (data.exists() ? (data.child('des').exists() ? (newData.child('des').val() === data.child('des').val() || newData.child('des').val() < data.child('des').val()) : newData.child('des').val() === 500) : newData.child('des').val() === 500)))",
-        ".validate": "newData.hasChildren(['name', 'email'])"
+        ".validate": "newData.hasChildren(['name', 'email'])",
+        "des": {
+          ".validate": "newData.isNumber()",
+          ".write": "auth != null && newData.isNumber() && data.isNumber() && newData.val() === data.val() + 500 && root.child('referrals/' + $uid + '/' + auth.uid + '/credited').val() === true"
+        }
+      }
+    },
+
+    "referrals": {
+      "$ref": {
+        ".read": "auth != null && auth.uid === $ref",
+        "$newUid": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid === $newUid && !data.exists() && newData.child('credited').val() === true && newData.child('bonus').val() === 500",
+          ".validate": "newData.hasChildren(['at', 'bonus', 'credited'])"
+        }
+      }
+    },
+
+    "gifts": {
+      "$uid": {
+        ".read": "auth != null",
+        "$gid": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && ((!data.exists() && newData.child('from').val() === auth.uid) || (data.exists() && auth.uid === $uid))",
+          ".validate": "newData.hasChildren(['giftId', 'name', 'from'])"
+        }
+      }
+    },
+
+    "counters": {
+      "serial": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || newData.val() === data.val() + 1)"
+      }
+    },
+
+    "shops": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true && (root.child('users/' + auth.uid + '/phoneVerified').val() === true || !newData.exists())"
+      }
+    },
+
+    "calls": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+
+    "scheduled": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true"
       }
     },
 
@@ -64,7 +117,7 @@
         ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
         ".indexOn": ["createdAt"],
         "$msgId": {
-          ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists() && (root.child('chats/' + $chatId + '/type').val() !== 'channel' || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() !== 'member') && (!data.exists() || data.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() === 'owner') && (data.exists() || (newData.child('createdAt').exists() && (newData.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/type').val() === 'bot')))",
+          ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists() && (!data.exists() || data.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() === 'owner') && (root.child('chats/' + $chatId + '/type').val() !== 'channel' || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() !== 'member') && (data.exists() || newData.child('createdAt').exists()) && (newData.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/type').val() === 'bot' || (newData.child('autoReply').val() === true && newData.child('senderId').exists() && root.child('chats/' + $chatId + '/type').val() === 'direct' && root.child('shops/' + newData.child('senderId').val() + '/autoReply').exists()))",
           ".validate": "newData.hasChildren(['senderId', 'type', 'createdAt'])"
         }
       }

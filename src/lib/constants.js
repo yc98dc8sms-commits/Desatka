@@ -36,6 +36,37 @@ export const GIFTS = [
 
 export const START_DES = 500;
 
+/** Рамки аватара. Класс frame-* описан в screens.css. */
+export const AVATAR_FRAMES = [
+  { id: "none", name: "Без рамки" },
+  { id: "gold", name: "Золото" },
+  { id: "neon", name: "Неон" },
+  { id: "fire", name: "Пламя" },
+  { id: "ice", name: "Лёд" },
+  { id: "rainbow", name: "Радуга" },
+  { id: "emerald", name: "Изумруд" },
+  { id: "royal", name: "Роял" },
+  { id: "galaxy", name: "Галактика" },
+];
+
+export function frameClass(frame) {
+  const f = AVATAR_FRAMES.find((x) => x.id === frame);
+  return f && f.id !== "none" ? `frame frame-${f.id}` : "";
+}
+
+/** Мелодии звонка. */
+export const MELODIES = [
+  { id: "pulse", name: "Импульс", emoji: "⚡" },
+  { id: "calm", name: "Спокойствие", emoji: "🌊" },
+  { id: "classic", name: "Классика", emoji: "🎻" },
+  { id: "retro", name: "Ретро", emoji: "📻" },
+  { id: "silent", name: "Без звука", emoji: "🔇" },
+];
+
+export function findMelody(id) {
+  return MELODIES.find((m) => m.id === id) || MELODIES[0];
+}
+
 /** Темы оформления. accent и accent2 задают цвет кнопок и ссылок. */
 export const THEMES = [
   { id: "violet", name: "Фиолет", accent: "#7c5cff", accent2: "#22d3ee", bg: "#07070f", bg2: "#0d0d1c" },
