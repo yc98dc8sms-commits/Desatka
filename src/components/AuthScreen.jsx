@@ -8,12 +8,12 @@ import { auth } from "../firebase";
 import RulesModal from "./RulesModal";
 
 const ERROR_MESSAGES = {
-  "auth/email-already-in-use": "Этот email уже зарегистрирован. Войди в аккаунт.",
-  "auth/invalid-email": "Некорректный email.",
+  "auth/email-already-in-use": "Этот email или номер уже зарегистрирован. Войди в аккаунт.",
+  "auth/invalid-email": "Некорректный email или номер телефона.",
   "auth/weak-password": "Слишком простой пароль. Нужно минимум 6 символов.",
-  "auth/user-not-found": "Аккаунт с таким email не найден.",
+  "auth/user-not-found": "Аккаунт не найден.",
   "auth/wrong-password": "Неверный пароль.",
-  "auth/invalid-credential": "Неверный email или пароль.",
+  "auth/invalid-credential": "Неверный логин или пароль.",
   "auth/missing-password": "Введи пароль.",
   "auth/too-many-requests": "Слишком много попыток. Попробуй позже.",
   "auth/operation-not-allowed":
@@ -21,19 +21,50 @@ const ERROR_MESSAGES = {
   "auth/network-request-failed": "Нет связи с сервером. Проверь интернет.",
 };
 
+const PHONE_DOMAIN = "phone.desatka.app";
+
+function normalizePhone(v) {
+  const d = String(v || "").replace(/\D/g, "");
+  return d ? "+" + d.slice(0, 15) : "";
+}
+
+function phoneEmail(phone) {
+  return String(phone).replace(/\D/g, "") + "@" + PHONE_DOMAIN;
+}
+
 export default function AuthScreen() {
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState("login"); // login | register
+  const [method, setMethod] = useState("email"); // email | phone
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [agree, setAgree] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [callCode, setCallCode] = useState("");
+  const [sentPhone, setSentPhone] = useState("");
+  const [codeInput, setCodeInput] = useState("");
 
   const isRegister = mode === "register";
+  const isPhone = method === "phone";
 
-  async function handleSubmit(e) {
+  function switchMode(next) {
+    setMode(next);
+    setError("");
+    setCallCode("");
+    setCodeInput("");
+  }
+
+  function switchMethod(next) {
+    setMethod(next);
+    setError("");
+    setCallCode("");
+    setCodeInput("");
+  }
+
+  async function doEmailSubmit(e) {
     e.preventDefault();
     if (busy) return;
     setError("");
@@ -68,62 +99,94 @@ export default function AuthScreen() {
     }
   }
 
+  async function doPhoneLogin(e) {
+    e.preventDefault();
+    if (busy) return;
+    setError("");
+    const clean = normalizePhone(phone);
+    if (clean.length < 8) {
+      setError("Введи номер телефона.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Введи пароль.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await signInWithEmailAndPassword(auth, phoneEmail(clean), password);
+    } catch (err) {
+      setError(ERROR_MESSAGES[err.code] || "Ошибка входа: " + (err.code || err.message));
+      setBusy(false);
+    }
+  }
+
+  function requestCall() {
+    setError("");
+    const clean = normalizePhone(phone);
+    if (clean.length < 8) {
+      setError("Введи номер телефона, например +7 999 123-45-67.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Пароль должен быть минимум 6 символов.");
+      return;
+    }
+    if (name.trim().length < 2) {
+      setError("Введи имя (минимум 2 символа).");
+      return;
+    }
+    if (!agree) {
+      setError("Поставь галочку согласия с правилами использования Desatka.");
+      return;
+    }
+    const c = String(Math.floor(100000 + Math.random() * 900000));
+    setCallCode(c);
+    setSentPhone(clean);
+    setCodeInput("");
+  }
+
+  async function confirmPhoneRegister(e) {
+    e.preventDefault();
+    if (busy) return;
+    setError("");
+    if (!callCode) {
+      requestCall();
+      return;
+    }
+    if (codeInput.replace(/\D/g, "") !== callCode) {
+      setError("Неверный код из звонка. Посмотри код в уведомлении о звонке выше.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, phoneEmail(sentPhone), password);
+      await updateProfile(cred.user, { displayName: name.trim() });
+    } catch (err) {
+      setError(ERROR_MESSAGES[err.code] || "Ошибка регистрации: " + (err.code || err.message));
+      setBusy(false);
+    }
+  }
+
+  const submit = isPhone
+    ? isRegister
+      ? confirmPhoneRegister
+      : doPhoneLogin
+    : doEmailSubmit;
+
   return (
-    <div className="auth">
-      <div className="auth-bg" aria-hidden="true">
-        <span className="blob blob-1" />
-        <span className="blob blob-2" />
-        <span className="blob blob-3" />
-        <span className="splash-grid" />
-      </div>
+    <div className="auth auth-plain">
+      <div className="auth-card auth-card-plain">
+        <div className="auth-brand-plain">Desatka</div>
+        <p className="auth-sub-plain">Мессенджер</p>
 
-      <div className="auth-hero">
-        <div className="auth-brand">
-          <span className="brand-logo">
-            <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
-              <path
-                d="M32 8C18.7 8 8 17.6 8 29.4c0 6.4 3.3 12.1 8.6 15.9L14 54l10.6-5.1c2.4.6 4.8.9 7.4.9 13.3 0 24-9.6 24-21.4S45.3 8 32 8z"
-                fill="rgba(255,255,255,0.14)"
-                stroke="rgba(255,255,255,0.75)"
-                strokeWidth="2.4"
-              />
-              <path d="M35 16l-11 17h8l-3 15 12-19h-8l2-13z" fill="#ffd166" />
-            </svg>
-          </span>
-          <span className="brand-name">Desatka</span>
-        </div>
-        <h1 className="auth-title">
-          Desatka —
-          <br />
-          мессенджер, который <span className="grad-text">звучит</span> в твоём ритме
-        </h1>
-        <ul className="auth-features">
-          <li>
-            <span className="feat-ico">💬</span> Личные чаты, группы и каналы в реальном времени
-          </li>
-          <li>
-            <span className="feat-ico">🎁</span> Подарки за внутреннюю валюту Des
-          </li>
-          <li>
-            <span className="feat-ico">🎨</span> Темы, фото на фон и конструктор стикеров
-          </li>
-          <li>
-            <span className="feat-ico">🛡</span> 2FA, облачный пароль и список активных сессий
-          </li>
-        </ul>
-      </div>
-
-      <div className="auth-card">
         <div className="auth-tabs" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={!isRegister}
             className={"tab" + (!isRegister ? " tab-active" : "")}
-            onClick={() => {
-              setMode("login");
-              setError("");
-            }}
+            onClick={() => switchMode("login")}
           >
             Вход
           </button>
@@ -132,23 +195,30 @@ export default function AuthScreen() {
             role="tab"
             aria-selected={isRegister}
             className={"tab" + (isRegister ? " tab-active" : "")}
-            onClick={() => {
-              setMode("register");
-              setError("");
-            }}
+            onClick={() => switchMode("register")}
           >
             Регистрация
           </button>
         </div>
 
-        <h2 className="auth-card-title">{isRegister ? "Создай аккаунт" : "С возвращением!"}</h2>
-        <p className="auth-card-sub">
-          {isRegister
-            ? "Имя, email и пароль — и ты в сети."
-            : "Войди, чтобы продолжить переписку."}
-        </p>
+        <div className="auth-methods">
+          <button
+            type="button"
+            className={"method-btn" + (!isPhone ? " method-btn-active" : "")}
+            onClick={() => switchMethod("email")}
+          >
+            Email
+          </button>
+          <button
+            type="button"
+            className={"method-btn" + (isPhone ? " method-btn-active" : "")}
+            onClick={() => switchMethod("phone")}
+          >
+            Телефон
+          </button>
+        </div>
 
-        <form onSubmit={handleSubmit} noValidate>
+        <form onSubmit={submit} noValidate>
           {isRegister && (
             <label className="field">
               <span>Имя</span>
@@ -163,16 +233,30 @@ export default function AuthScreen() {
             </label>
           )}
 
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-            />
-          </label>
+          {isPhone ? (
+            <label className="field">
+              <span>Номер телефона</span>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+7 999 123-45-67"
+                autoComplete="tel"
+                disabled={!!callCode}
+              />
+            </label>
+          ) : (
+            <label className="field">
+              <span>Email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+              />
+            </label>
+          )}
 
           <label className="field">
             <span>Пароль</span>
@@ -184,6 +268,28 @@ export default function AuthScreen() {
               autoComplete={isRegister ? "new-password" : "current-password"}
             />
           </label>
+
+          {isRegister && isPhone && callCode && (
+            <div className="incoming-call">
+              <div className="incoming-call-top">
+                <span className="incoming-call-dot" />
+                <span>Входящий звонок · Desatka</span>
+              </div>
+              <div className="incoming-call-phone">{sentPhone}</div>
+              <div className="incoming-call-code">Код подтверждения: <b>{callCode}</b></div>
+              <label className="field">
+                <span>Введи код из звонка</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="6 цифр"
+                  autoComplete="one-time-code"
+                />
+              </label>
+            </div>
+          )}
 
           {isRegister && (
             <label className="agree-row">
@@ -210,14 +316,35 @@ export default function AuthScreen() {
             </div>
           )}
 
-          <button className="btn-primary" type="submit" disabled={busy}>
-            {busy ? "Секунду…" : isRegister ? "Зарегистрироваться" : "Войти"}
-          </button>
-        </form>
+          {isRegister && isPhone && !callCode ? (
+            <button className="btn-primary" type="button" disabled={busy} onClick={requestCall}>
+              📞 Получить код в звонке
+            </button>
+          ) : (
+            <button className="btn-primary" type="submit" disabled={busy}>
+              {busy
+                ? "Секунду…"
+                : isRegister
+                  ? isPhone
+                    ? "Подтвердить и создать аккаунт"
+                    : "Зарегистрироваться"
+                  : "Войти"}
+            </button>
+          )}
 
-        <p className="auth-note">
-          Email и пароль хранит Firebase Authentication. Данные аккаунта защищены правилами базы.
-        </p>
+          {isRegister && isPhone && callCode && (
+            <button
+              type="button"
+              className="btn-ghost btn-small"
+              onClick={() => {
+                setCallCode("");
+                setCodeInput("");
+              }}
+            >
+              Изменить номер
+            </button>
+          )}
+        </form>
       </div>
 
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
