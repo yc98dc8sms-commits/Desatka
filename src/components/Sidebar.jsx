@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   chatDisplay,
   chatTypeIcon,
+  desBalance,
   formatTime,
   isPremium,
   previewText,
@@ -24,6 +25,8 @@ export default function Sidebar({
   onSelect,
   onNew,
   onAdmin,
+  onShop,
+  onSettings,
   onLogout,
   isAdmin,
 }) {
@@ -46,6 +49,7 @@ export default function Sidebar({
   }, [chats, tab, search, profile.uid, users, lastMsgs]);
 
   const premium = isPremium(profile);
+  const des = desBalance(profile);
 
   return (
     <aside className="sidebar">
@@ -55,6 +59,7 @@ export default function Sidebar({
             {profile.avatar || "🙂"}
           </span>
           <div className="me-info">
+            <div className="me-brand">⚡ Desatka</div>
             <div className="me-name-row">
               <span className={"me-name" + (premium ? " name-premium" : "")}>
                 {profile.name}
@@ -75,8 +80,8 @@ export default function Sidebar({
           <button
             className={"btn-icon" + (isAdmin ? " btn-icon-gold" : "")}
             onClick={onAdmin}
-            title="Премиум и администратор"
-            aria-label="Премиум и администратор"
+            title="Премиум, бан и администратор"
+            aria-label="Премиум, бан и администратор"
           >
             👑
           </button>
@@ -84,6 +89,18 @@ export default function Sidebar({
             ⎋
           </button>
         </div>
+      </div>
+
+      <div className="des-bar">
+        <span className="des-chip" title="Внутренняя валюта Desatka">
+          💎 {des} Des
+        </span>
+        <button className="btn-icon" onClick={onShop} title="Подарки за Des" aria-label="Подарки за Des">
+          🎁
+        </button>
+        <button className="btn-icon" onClick={onSettings} title="Настройки" aria-label="Настройки">
+          ⚙️
+        </button>
       </div>
 
       <div className="search-wrap">

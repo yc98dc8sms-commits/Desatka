@@ -5,6 +5,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth } from "../firebase";
+import RulesModal from "./RulesModal";
 
 const ERROR_MESSAGES = {
   "auth/email-already-in-use": "Этот email уже зарегистрирован. Войди в аккаунт.",
@@ -25,6 +26,8 @@ export default function AuthScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -45,6 +48,10 @@ export default function AuthScreen() {
     }
     if (isRegister && name.trim().length < 2) {
       setError("Введи имя (минимум 2 символа).");
+      return;
+    }
+    if (isRegister && !agree) {
+      setError("Поставь галочку согласия с правилами использования Desatka.");
       return;
     }
     setBusy(true);
@@ -83,25 +90,25 @@ export default function AuthScreen() {
               <path d="M35 16l-11 17h8l-3 15 12-19h-8l2-13z" fill="#ffd166" />
             </svg>
           </span>
-          <span className="brand-name">Импульс</span>
+          <span className="brand-name">Desatka</span>
         </div>
         <h1 className="auth-title">
-          Мессенджер,
+          Desatka —
           <br />
-          который <span className="grad-text">звучит</span> в твоём ритме
+          мессенджер, который <span className="grad-text">звучит</span> в твоём ритме
         </h1>
         <ul className="auth-features">
           <li>
             <span className="feat-ico">💬</span> Личные чаты, группы и каналы в реальном времени
           </li>
           <li>
-            <span className="feat-ico">🤖</span> Свои боты с ответами на команды
+            <span className="feat-ico">🎁</span> Подарки за внутреннюю валюту Des
           </li>
           <li>
-            <span className="feat-ico">🎨</span> Конструктор стикеров: эмодзи, подпись и фон
+            <span className="feat-ico">🎨</span> Темы, фото на фон и конструктор стикеров
           </li>
           <li>
-            <span className="feat-ico">👑</span> Премиум с золотым оформлением и каналами
+            <span className="feat-ico">🛡</span> 2FA, облачный пароль и список активных сессий
           </li>
         </ul>
       </div>
@@ -178,6 +185,25 @@ export default function AuthScreen() {
             />
           </label>
 
+          {isRegister && (
+            <label className="agree-row">
+              <input
+                type="checkbox"
+                checked={agree}
+                onChange={(e) => {
+                  setAgree(e.target.checked);
+                  setError("");
+                }}
+              />
+              <span>
+                Я принимаю{" "}
+                <button type="button" className="link-btn" onClick={() => setShowRules(true)}>
+                  правила использования Desatka
+                </button>
+              </span>
+            </label>
+          )}
+
           {error && (
             <div className="auth-error" role="alert">
               {error}
@@ -193,6 +219,8 @@ export default function AuthScreen() {
           Email и пароль хранит Firebase Authentication. Данные аккаунта защищены правилами базы.
         </p>
       </div>
+
+      {showRules && <RulesModal onClose={() => setShowRules(false)} />}
     </div>
   );
 }
