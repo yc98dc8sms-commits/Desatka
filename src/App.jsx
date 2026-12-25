@@ -25,7 +25,7 @@ import CallsTab from "./components/CallsTab";
 import SettingsScreen from "./components/SettingsScreen";
 import ProfileView from "./components/ProfileView";
 import SecurityGate, { BannedScreen } from "./components/SecurityGate";
-import { AVATARS, START_DES, desBalance, findTheme } from "./lib/constants";
+import { AVATARS, START_DES, desBalance, findTheme, themeMode } from "./lib/constants";
 import { getSessionId, describeDevice } from "./lib/security";
 
 const PHONE_DOMAIN = "phone.desatka.app";
@@ -67,6 +67,14 @@ export default function App() {
   const [showShop, setShowShop] = useState(false);
   const [shopTo, setShopTo] = useState("");
   const [scheduled, setScheduled] = useState({});
+  const [calls, setCalls] = useState({});
+  const [seen, setSeen] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("desatka_seen") || "{}") || {};
+    } catch {
+      return {};
+    }
+  });
   const [sid] = useState(getSessionId);
 
   const uid = user?.uid || null;
@@ -105,6 +113,7 @@ export default function App() {
       setLastMsgs({});
       setStickers({});
       setSettings({});
+      setCalls({});
       setPrivateData(null);
       setPrivateReady(false);
       setActiveChatId(null);
@@ -210,6 +219,13 @@ export default function App() {
     );
     unsubs.push(
       onValue(
+        ref(db, `calls/${uid}`),
+        (s) => setCalls(s.val() || {}),
+        () => {}
+      )
+    );
+    unsubs.push(
+      onValue(
         ref(db, `private/${uid}`),
         (s) => {
           setPrivateData(s.val() || {});
@@ -226,16 +242,39 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
 
-  // Тема оформления.
+  // Тема оформления: 2 стандартные темы (белое на чёрном и чёрное на белом) + цветные.
   useEffect(() => {
     if (!uid) return;
     const t = findTheme(settings?.theme);
     const root = document.documentElement;
+    root.dataset.mode = themeMode(settings?.theme);
     root.style.setProperty("--violet", t.accent);
     root.style.setProperty("--cyan", t.accent2);
     root.style.setProperty("--bg", t.bg);
     root.style.setProperty("--bg-2", t.bg2);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", t.bg);
   }, [uid, settings?.theme]);
+
+  // Новая учётная запись без темы получает стандартную тему «Белый на чёрном».
+  useEffect(() => {
+    if (!uid || !settings || settings.theme) return;
+    update(ref(db, `settings/${uid}`), { theme: "dark" }).catch(() => {});
+  }, [uid, settings]);
+
+  // Отметка прочитанного чата: активный чат считается прочитанным.
+  useEffect(() => {
+    if (!activeChatId) return;
+    setSeen((prev) => {
+      const next = { ...prev, [activeChatId]: Date.now() };
+      try {
+        localStorage.setItem("desatka_seen", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, [activeChatId, lastMsgs[activeChatId]?.createdAt]);
 
   // Реферальная программа: +500 Des пригласившему при регистрации друга.
   useEffect(() => {
@@ -415,6 +454,14 @@ export default function App() {
 
   const activeChat = chatList.find((c) => c.id === activeChatId) || null;
 
+  const chatsBadge = chatList.filter((c) => {
+    const m = lastMsgs[c.id];
+    return m && m.senderId && m.senderId !== uid && (m.createdAt || 0) > (seen[c.id] || 0);
+  }).length;
+  const callsBadge = Object.values(calls || {}).filter(
+    (c) => c && c.kind === "verify" && c.code && !c.used
+  ).length;
+
   const dim = typeof settings?.dim === "number" ? settings.dim : 0.45;
   const shellStyle = settings?.bg
     ? {
@@ -508,7 +555,12 @@ export default function App() {
         />
       )}
 
-      <BottomNav tab={tab} onChange={setTab} />
+      <BottomNav
+        tab={tab}
+        onChange={setTab}
+        profile={profile}
+        badges={{ calls: callsBadge, chats: chatsBadge }}
+      />
 
       {showNewChat && (
         <NewChatModal
