@@ -1,0 +1,67 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "config": {
+      "admin": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.isString() && newData.val() === auth.uid"
+      }
+    },
+
+    "users": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (root.child('config/admin').val() === auth.uid || (auth.uid === $uid && ((newData.child('premium').val() || false) === (data.child('premium').val() || false))))",
+        ".validate": "newData.hasChildren(['name', 'email'])"
+      }
+    },
+
+    "chats": {
+      "$chatId": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        ".write": "auth != null && ((!data.exists() && newData.child('members').child(auth.uid).exists() && (newData.child('type').val() !== 'channel' || root.child('users/' + auth.uid + '/premium').val() === true)) || (data.exists() && data.child('members').child(auth.uid).child('role').val() === 'owner'))",
+        ".validate": "newData.hasChildren(['type', 'members', 'createdAt'])"
+      }
+    },
+
+    "userChats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$chatId": {
+          ".write": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists() && (auth.uid === $uid || root.child('chats/' + $chatId + '/members/' + $uid).exists())"
+        }
+      }
+    },
+
+    "messages": {
+      "$chatId": {
+        ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
+        ".indexOn": ["createdAt"],
+        "$msgId": {
+          ".write": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists() && (root.child('chats/' + $chatId + '/type').val() !== 'channel' || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() !== 'member') && (!data.exists() || data.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() === 'owner') && (data.exists() || (newData.child('createdAt').exists() && (newData.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/type').val() === 'bot')))",
+          ".validate": "newData.hasChildren(['senderId', 'type', 'createdAt'])"
+        }
+      }
+    },
+
+    "stickers": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        "$stickerId": {
+          ".validate": "newData.hasChildren(['emoji', 'createdAt'])"
+        }
+      }
+    },
+
+    "bots": {
+      "$botId": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['name', 'owner'])"
+      }
+    }
+  }
+}
