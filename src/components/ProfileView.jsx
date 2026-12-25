@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ref, onValue, update, runTransaction } from "firebase/database";
 import qrcode from "qrcode-generator";
 import { db } from "../firebase";
+import { compressImage } from "../lib/security";
 import {
   AVATARS,
   AVATAR_FRAMES,
@@ -87,7 +88,8 @@ export default function ProfileView({
   const [ok, setOk] = useState("");
   const [busyKey, setBusyKey] = useState(null);
   const [edit, setEdit] = useState(false);
-  const [form, setForm] = useState({ name: "", bio: "", birthday: "", link: "", avatar: "🙂", frame: "none" });
+  const [form, setForm] = useState({ name: "", bio: "", birthday: "", link: "", avatar: "🙂", frame: "none", banner: "" });
+  const [bannerBusy, setBannerBusy] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const timerRef = useRef(null);
@@ -101,6 +103,7 @@ export default function ProfileView({
         link: target.link || "",
         avatar: target.avatar || "🙂",
         frame: target.frame || "none",
+        banner: target.banner || "",
       });
     }
   }, [isSelf, target]);
@@ -127,6 +130,7 @@ export default function ProfileView({
   useEffect(
     () => () => {
       stopScan();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     []
   );
@@ -136,6 +140,7 @@ export default function ProfileView({
   const featuredGifts = featuredKeys
     .map((k) => list.find((g) => g.key === k))
     .filter(Boolean);
+  // Если подарок улучшен, а записи о нём уже нет — покажем эмодзи из featuredEmoji.
   const featuredFallback = Object.values(target?.featured || {})
     .filter((v) => v && typeof v === "object" && v.emoji)
     .map((v, i) => ({ key: "fb" + i, ...v }));
@@ -255,6 +260,27 @@ export default function ProfileView({
     }
   }
 
+  async function onBannerFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    setOk("");
+    if (!file.type.startsWith("image/")) {
+      setError("Выбери файл изображения (JPG или PNG).");
+      return;
+    }
+    setBannerBusy(true);
+    try {
+      const dataUrl = await compressImage(file, 1200, 0.72);
+      setForm((f) => ({ ...f, banner: dataUrl }));
+    } catch (err) {
+      setError("Не удалось загрузить баннер: " + (err.message || "ошибка"));
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
   async function saveProfile(e) {
     e.preventDefault();
     setError("");
@@ -271,6 +297,7 @@ export default function ProfileView({
         link: form.link.trim().slice(0, 200),
         avatar: form.avatar,
         frame: form.frame,
+        banner: form.banner || null,
       });
       setEdit(false);
       setOk("Профиль сохранён.");
@@ -315,6 +342,12 @@ export default function ProfileView({
       </header>
 
       <div className="profile-hero">
+        {target.banner && (
+          <div
+            className="profile-banner"
+            style={{ backgroundImage: `url("${String(target.banner).replace(/"/g, "%22")}")` }}
+          />
+        )}
         <span className={"avatar avatar-xl " + frameClass(target.frame)}>
           {target.avatar || "🙂"}
         </span>
@@ -341,7 +374,7 @@ export default function ProfileView({
             ))}
           </span>
         </div>
-        {target.phone && <div className="profile-meta">📱 {target.phone}{target.phoneVerified ? " ✓" : ""}</div>}
+        {target.phone && <div className="profile-meta">📱 {target.phone}</div>}
         {target.bio && <div className="profile-bio">{target.bio}</div>}
         {target.birthday && <div className="profile-meta">🎂 {target.birthday}</div>}
         {target.link && (
@@ -411,6 +444,32 @@ export default function ProfileView({
             />
           </label>
           <div className="field">
+            <span>Баннер профиля</span>
+            {form.banner ? (
+              <div
+                className="profile-banner profile-banner-preview"
+                style={{ backgroundImage: `url("${String(form.banner).replace(/"/g, "%22")}")` }}
+              />
+            ) : (
+              <div className="banner-empty">Баннера пока нет</div>
+            )}
+            <div className="settings-actions">
+              <label className="btn-primary btn-small btn-file">
+                {bannerBusy ? "Загружаем…" : "📷 Загрузить фото"}
+                <input type="file" accept="image/*" onChange={onBannerFile} disabled={bannerBusy} hidden />
+              </label>
+              {form.banner && (
+                <button
+                  type="button"
+                  className="btn-ghost btn-small"
+                  onClick={() => setForm((f) => ({ ...f, banner: "" }))}
+                >
+                  Убрать баннер
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="field">
             <span>Аватар</span>
             <div className="avatar-pick">
               {AVATARS.map((a) => (
@@ -435,7 +494,7 @@ export default function ProfileView({
                   className={"frame-btn" + (form.frame === f.id ? " frame-btn-active" : "")}
                   onClick={() => setForm({ ...form, frame: f.id })}
                 >
-                  <span className={"avatar avatar-sm " + frameClass(f.id)}>{form.avatar}</span>
+                  <span className="avatar avatar-sm " + frameClass(f.id)}>{form.avatar}</span>
                   {f.name}
                 </button>
               ))}
