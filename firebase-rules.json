@@ -13,7 +13,7 @@
     "users": {
       ".read": "auth != null",
       "$uid": {
-        ".write": "auth != null && (root.child('config/admin').val() === auth.uid || (auth.uid === $uid && ((newData.child('premium').val() || false) === (data.child('premium').val() || false))))",
+        ".write": "auth != null && (root.child('config/admin').val() === auth.uid || (auth.uid === $uid && newData.child('premium').val() === data.child('premium').val()))",
         ".validate": "newData.hasChildren(['name', 'email'])"
       }
     },
