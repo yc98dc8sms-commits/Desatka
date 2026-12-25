@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ref, set, update } from "firebase/database";
 import { db } from "../firebase";
-import { isPremium } from "../lib/constants";
+import { desBalance, isBanned, isPremium } from "../lib/constants";
 
 export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
   const [search, setSearch] = useState("");
@@ -22,7 +22,12 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
           (u.name || "").toLowerCase().includes(q) ||
           (u.emailLower || u.email || "").toLowerCase().includes(q)
       )
-      .sort((a, b) => Number(isPremium(b)) - Number(isPremium(a)) || (a.name || "").localeCompare(b.name || ""));
+      .sort(
+        (a, b) =>
+          Number(isBanned(b)) - Number(isBanned(a)) ||
+          Number(isPremium(b)) - Number(isPremium(a)) ||
+          (a.name || "").localeCompare(b.name || "")
+      );
   }, [users, search]);
 
   async function claimAdmin() {
@@ -30,7 +35,7 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
     setBusyId("claim");
     try {
       await set(ref(db, "config/admin"), uid);
-      setOkMsg("Ты стал администратором. Теперь можешь выдавать премиум.");
+      setOkMsg("Ты стал администратором. Теперь можешь выдавать премиум, банить и пополнять Des.");
     } catch (err) {
       setError("Не удалось стать администратором: " + err.message);
     } finally {
@@ -40,15 +45,12 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
 
   async function togglePremium(user) {
     setError("");
+    setOkMsg("");
     const next = !isPremium(user);
     setBusyId(user.uid);
     try {
       await update(ref(db, `users/${user.uid}`), { premium: next });
-      setOkMsg(
-        next
-          ? `Премиум выдан: ${user.name}.`
-          : `Премиум снят: ${user.name}.`
-      );
+      setOkMsg(next ? `Премиум выдан: ${user.name}.` : `Премиум снят: ${user.name}.`);
     } catch (err) {
       setError("Не удалось изменить премиум: " + err.message);
     } finally {
@@ -56,13 +58,49 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
     }
   }
 
-  const premiumCount = Object.values(users || {}).filter((u) => isPremium(u)).length;
+  async function toggleBan(user) {
+    setError("");
+    setOkMsg("");
+    if (user.uid === uid) {
+      setError("Нельзя забанить самого себя.");
+      return;
+    }
+    const next = !isBanned(user);
+    setBusyId(user.uid);
+    try {
+      await update(ref(db, `users/${user.uid}`), { banned: next });
+      setOkMsg(next ? `Аккаунт забанен: ${user.name}.` : `Аккаунт разбанен: ${user.name}.`);
+    } catch (err) {
+      setError("Не удалось изменить бан: " + err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function giveDes(user, delta) {
+    setError("");
+    setOkMsg("");
+    const next = Math.max(0, desBalance(user) + delta);
+    setBusyId(user.uid);
+    try {
+      await update(ref(db, `users/${user.uid}`), { des: next });
+      setOkMsg(`Баланс ${user.name}: ${next} Des.`);
+    } catch (err) {
+      setError("Не удалось изменить Des: " + err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const allUsers = Object.values(users || {});
+  const premiumCount = allUsers.filter((u) => isPremium(u)).length;
+  const bannedCount = allUsers.filter((u) => isBanned(u)).length;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="modal-head">
-          <h3>👑 Премиум и администратор</h3>
+          <h3>👑 Админ-панель</h3>
           <button className="btn-icon" onClick={onClose} aria-label="Закрыть">
             ✕
           </button>
@@ -73,7 +111,7 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
             <div className="admin-bootstrap">
               <p>
                 В проекте ещё нет администратора. Первый, кто нажмёт кнопку, станет им и сможет
-                выдавать премиум с одного аккаунта.
+                выдавать премиум, банить и пополнять Des.
               </p>
               <button
                 type="button"
@@ -89,16 +127,19 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
           {adminUid && !isAdmin && (
             <div className="lock-note">
               🔒 Панель доступна только администратору
-              {adminUser ? ` (${adminUser.name})` : ""}. Премиум выдаёт один аккаунт — администратор.
+              {adminUser ? ` (${adminUser.name})` : ""}. Премиум, бан и Des меняет один аккаунт —
+              администратор.
             </div>
           )}
 
           {isAdmin && (
             <>
               <div className="admin-summary">
-                Ты администратор. Премиум-аккаунтов сейчас: <b>{premiumCount}</b>.
+                Ты администратор. Премиум-аккаунтов: <b>{premiumCount}</b>. Забанено:{" "}
+                <b>{bannedCount}</b>.
                 <br />
-                Премиум даёт золотое оформление имени и аватара и открывает создание каналов.
+                Премиум даёт золотое оформление имени и аватара и открывает создание каналов. Бан
+                блокирует вход в мессенджер. Des — валюта для подарков.
               </div>
 
               <input
@@ -112,9 +153,11 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
               <div className="user-pick-list">
                 {list.map((u) => {
                   const premium = isPremium(u);
+                  const banned = isBanned(u);
                   const self = u.uid === uid;
+                  const busy = busyId === u.uid;
                   return (
-                    <div className="user-pick admin-row" key={u.uid}>
+                    <div className={"user-pick admin-row" + (banned ? " admin-row-banned" : "")} key={u.uid}>
                       <span className={"avatar avatar-md" + (premium ? " avatar-premium" : "")}>
                         {u.avatar || "🙂"}
                       </span>
@@ -123,17 +166,49 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
                           {u.name}
                           {self && <span className="self-tag">это ты</span>}
                           {premium && <span className="badge-premium">👑 PRO</span>}
+                          {banned && <span className="badge-banned">🚫 БАН</span>}
                         </span>
-                        <span className="user-pick-email">{u.email || "—"}</span>
+                        <span className="user-pick-email">
+                          {u.email || "—"} · 💎 {desBalance(u)} Des
+                        </span>
                       </span>
-                      <button
-                        type="button"
-                        className={premium ? "btn-ghost btn-small" : "btn-primary btn-small"}
-                        disabled={busyId === u.uid}
-                        onClick={() => togglePremium(u)}
-                      >
-                        {busyId === u.uid ? "…" : premium ? "Снять премиум" : "Выдать премиум"}
-                      </button>
+                      <div className="admin-row-actions">
+                        <button
+                          type="button"
+                          className={premium ? "btn-ghost btn-small" : "btn-primary btn-small"}
+                          disabled={busy}
+                          onClick={() => togglePremium(u)}
+                        >
+                          {premium ? "Снять премиум" : "Выдать премиум"}
+                        </button>
+                        <button
+                          type="button"
+                          className={banned ? "btn-primary btn-small" : "btn-danger btn-small"}
+                          disabled={busy || self}
+                          onClick={() => toggleBan(u)}
+                          title={self ? "Нельзя забанить себя" : undefined}
+                        >
+                          {banned ? "Разбанить" : "Забанить"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost btn-small"
+                          disabled={busy}
+                          onClick={() => giveDes(u, -100)}
+                          title="Снять 100 Des"
+                        >
+                          −100 Des
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost btn-small"
+                          disabled={busy}
+                          onClick={() => giveDes(u, 100)}
+                          title="Начислить 100 Des"
+                        >
+                          +100 Des
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
