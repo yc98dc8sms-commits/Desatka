@@ -4,5 +4,6 @@ import App from "./App";
 import "./styles.css";
 import "./liquid.css";
 import "./screens.css";
+import "./theme.css";
 
 createRoot(document.getElementById("root")).render(<App />);

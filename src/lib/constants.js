@@ -67,8 +67,10 @@ export function findMelody(id) {
   return MELODIES.find((m) => m.id === id) || MELODIES[0];
 }
 
-/** Темы оформления. accent и accent2 задают цвет кнопок и ссылок. */
+/** Темы оформления. mode: dark (белое на чёрном) или light (чёрное на белом). */
 export const THEMES = [
+  { id: "dark", name: "Белый на чёрном", mode: "dark", accent: "#3b82f6", accent2: "#22d3ee", bg: "#000000", bg2: "#0c0c10" },
+  { id: "light", name: "Чёрный на белом", mode: "light", accent: "#111111", accent2: "#444444", bg: "#ffffff", bg2: "#f1f1f4" },
   { id: "violet", name: "Фиолет", accent: "#7c5cff", accent2: "#22d3ee", bg: "#07070f", bg2: "#0d0d1c" },
   { id: "ocean", name: "Океан", accent: "#0ea5e9", accent2: "#38bdf8", bg: "#04121f", bg2: "#071e33" },
   { id: "sunset", name: "Закат", accent: "#ff5c9a", accent2: "#ffb35c", bg: "#120710", bg2: "#241020" },
@@ -79,6 +81,10 @@ export const THEMES = [
 
 export function findTheme(id) {
   return THEMES.find((t) => t.id === id) || THEMES[0];
+}
+
+export function themeMode(id) {
+  return findTheme(id).mode === "light" ? "light" : "dark";
 }
 
 /**
