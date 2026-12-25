@@ -114,6 +114,7 @@ export default function SettingsScreen({
       gifts: "Подарки",
       referral: "Реферальная программа",
       design: "Оформление",
+      phone: "Номер телефона",
       accounts: "Мои аккаунты",
       delete: "Удалить аккаунт",
     };
@@ -135,7 +136,12 @@ export default function SettingsScreen({
           {sub === "gifts" && <GiftCenter me={profile} onShop={onShop} />}
           {sub === "referral" && <ReferralPanel uid={uid} users={users} />}
           {sub === "business" && <BusinessPanel uid={uid} profile={profile} onVerify={() => setSub("verify")} />}
-          {sub === "verify" && <VerifyPanel uid={uid} profile={profile} onOpenCalls={onOpenCalls} />}
+          {sub === "verify" && (
+            <VerifyPanel uid={uid} profile={profile} users={users} onOpenCalls={onOpenCalls} />
+          )}
+          {sub === "phone" && (
+            <VerifyPanel uid={uid} profile={profile} users={users} onOpenCalls={onOpenCalls} />
+          )}
           {sub === "faq" && <FaqPanel />}
           {sub === "privacy" && <PrivacyPanel />}
           {sub === "lang" && (
@@ -152,6 +158,13 @@ export default function SettingsScreen({
   }
 
   const accountRows = [
+    {
+      id: "phone",
+      icon: "📱",
+      color: "#3498db",
+      title: "Номер телефона",
+      sub: profile.phoneVerified ? `Привязан: ${profile.phone}` : "Привязать номер к аккаунту",
+    },
     { id: "logout", icon: "↩️", color: "#7f8c8d", title: "Выйти" },
     { id: "accounts", icon: "👥", color: "#00a8e8", title: "Мои аккаунты", sub: "Быстрое переключение, до 10 аккаунтов" },
     { id: "delete", icon: "⚠️", color: "#e74c3c", title: "Удалить аккаунт" },
@@ -685,7 +698,7 @@ function normalizePhone(v) {
   return d ? "+" + d.slice(0, 15) : "";
 }
 
-function VerifyPanel({ uid, profile, onOpenCalls }) {
+function VerifyPanel({ uid, profile, users, onOpenCalls }) {
   const [phone, setPhone] = useState(profile?.phone || "");
   const [sentCode, setSentCode] = useState("");
   const [sentPhone, setSentPhone] = useState("");
@@ -742,7 +755,15 @@ function VerifyPanel({ uid, profile, onOpenCalls }) {
       setOk("Номер уже подтверждён.");
       return;
     }
-    const latest = Object.values(calls || {})
+    const taken = Object.entries(users || {}).some(
+      ([id, u]) => id !== uid && u && u.phoneVerified === true && normalizePhone(u.phone) === clean
+    );
+    if (taken) {
+      setError("Этот номер уже привязан к другому аккаунту.");
+      return;
+    }
+    const latest = Object.entries(calls || {})
+      .map(([id, c]) => ({ id, ...(c || {}) }))
       .filter((c) => c && c.kind === "verify" && c.code && normalizePhone(c.phone) === clean)
       .sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     const expected = latest?.code || (clean === sentPhone ? sentCode : "");
@@ -757,7 +778,10 @@ function VerifyPanel({ uid, profile, onOpenCalls }) {
     setBusy(true);
     try {
       await update(ref(db, `users/${uid}`), { phone: clean, phoneVerified: true });
-      setOk("Номер подтверждён! Для бизнеса открыты автоответчик и магазин.");
+      if (latest?.id) {
+        update(ref(db, `calls/${uid}/${latest.id}`), { used: true }).catch(() => {});
+      }
+      setOk("Номер привязан! Для бизнеса открыты автоответчик и магазин.");
     } catch (err) {
       setError("Не удалось подтвердить номер: " + (err.message || "ошибка"));
     } finally {
@@ -768,10 +792,11 @@ function VerifyPanel({ uid, profile, onOpenCalls }) {
   return (
     <div className="settings-pane">
       <div className="card">
-        <div className="card-title">✅ Верификация по номеру телефона</div>
+        <div className="card-title">📱 Привязка номера телефона</div>
         <p className="settings-hint">
-          Код подтверждения приходит входящим звонком во вкладку «Звонки». После верификации
-          откроются профиль компании, автоответчик и магазин товаров.
+          Аккаунт, созданный через почту, можно привязать к номеру телефона. Код подтверждения
+          приходит входящим звонком во вкладку «Звонки». После привязки откроются профиль
+          компании, автоответчик и магазин товаров.
         </p>
         <span className={"status-pill " + (verified ? "status-on" : "status-off")}>
           {verified ? `Номер подтверждён: ${profile.phone}` : "Номер не подтверждён"}
