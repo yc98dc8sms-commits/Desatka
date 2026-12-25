@@ -43,9 +43,6 @@ export default function AuthScreen() {
   const [showRules, setShowRules] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [callCode, setCallCode] = useState("");
-  const [sentPhone, setSentPhone] = useState("");
-  const [codeInput, setCodeInput] = useState("");
 
   const isRegister = mode === "register";
   const isPhone = method === "phone";
@@ -53,15 +50,11 @@ export default function AuthScreen() {
   function switchMode(next) {
     setMode(next);
     setError("");
-    setCallCode("");
-    setCodeInput("");
   }
 
   function switchMethod(next) {
     setMethod(next);
     setError("");
-    setCallCode("");
-    setCodeInput("");
   }
 
   async function doEmailSubmit(e) {
@@ -121,7 +114,9 @@ export default function AuthScreen() {
     }
   }
 
-  function requestCall() {
+  async function doPhoneRegister(e) {
+    e.preventDefault();
+    if (busy) return;
     setError("");
     const clean = normalizePhone(phone);
     if (clean.length < 8) {
@@ -140,27 +135,9 @@ export default function AuthScreen() {
       setError("Поставь галочку согласия с правилами использования Desatka.");
       return;
     }
-    const c = String(Math.floor(100000 + Math.random() * 900000));
-    setCallCode(c);
-    setSentPhone(clean);
-    setCodeInput("");
-  }
-
-  async function confirmPhoneRegister(e) {
-    e.preventDefault();
-    if (busy) return;
-    setError("");
-    if (!callCode) {
-      requestCall();
-      return;
-    }
-    if (codeInput.replace(/\D/g, "") !== callCode) {
-      setError("Неверный код из звонка. Посмотри код в уведомлении о звонке выше.");
-      return;
-    }
     setBusy(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, phoneEmail(sentPhone), password);
+      const cred = await createUserWithEmailAndPassword(auth, phoneEmail(clean), password);
       await updateProfile(cred.user, { displayName: name.trim() });
     } catch (err) {
       setError(ERROR_MESSAGES[err.code] || "Ошибка регистрации: " + (err.code || err.message));
@@ -170,7 +147,7 @@ export default function AuthScreen() {
 
   const submit = isPhone
     ? isRegister
-      ? confirmPhoneRegister
+      ? doPhoneRegister
       : doPhoneLogin
     : doEmailSubmit;
 
@@ -242,7 +219,6 @@ export default function AuthScreen() {
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+7 999 123-45-67"
                 autoComplete="tel"
-                disabled={!!callCode}
               />
             </label>
           ) : (
@@ -269,28 +245,6 @@ export default function AuthScreen() {
             />
           </label>
 
-          {isRegister && isPhone && callCode && (
-            <div className="incoming-call">
-              <div className="incoming-call-top">
-                <span className="incoming-call-dot" />
-                <span>Входящий звонок · Desatka</span>
-              </div>
-              <div className="incoming-call-phone">{sentPhone}</div>
-              <div className="incoming-call-code">Код подтверждения: <b>{callCode}</b></div>
-              <label className="field">
-                <span>Введи код из звонка</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={codeInput}
-                  onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="6 цифр"
-                  autoComplete="one-time-code"
-                />
-              </label>
-            </div>
-          )}
-
           {isRegister && (
             <label className="agree-row">
               <input
@@ -316,34 +270,13 @@ export default function AuthScreen() {
             </div>
           )}
 
-          {isRegister && isPhone && !callCode ? (
-            <button className="btn-primary" type="button" disabled={busy} onClick={requestCall}>
-              📞 Получить код в звонке
-            </button>
-          ) : (
-            <button className="btn-primary" type="submit" disabled={busy}>
-              {busy
-                ? "Секунду…"
-                : isRegister
-                  ? isPhone
-                    ? "Подтвердить и создать аккаунт"
-                    : "Зарегистрироваться"
-                  : "Войти"}
-            </button>
-          )}
-
-          {isRegister && isPhone && callCode && (
-            <button
-              type="button"
-              className="btn-ghost btn-small"
-              onClick={() => {
-                setCallCode("");
-                setCodeInput("");
-              }}
-            >
-              Изменить номер
-            </button>
-          )}
+          <button className="btn-primary" type="submit" disabled={busy}>
+            {busy
+              ? "Секунду…"
+              : isRegister
+                ? "Зарегистрироваться"
+                : "Войти"}
+          </button>
         </form>
       </div>
 
