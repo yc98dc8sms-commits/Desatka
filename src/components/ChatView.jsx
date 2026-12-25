@@ -19,10 +19,13 @@ import {
   memberCount,
 } from "../lib/constants";
 
-export default function ChatView({ chat, profile, users, stickers, onBack }) {
+export default function ChatView({ chat, profile, users, stickers, settings, onBack }) {
   const uid = profile.uid;
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
+  const [peerShop, setPeerShop] = useState(null);
+  const fontPx = typeof settings?.fontSize === "number" ? settings.fontSize : 15;
+  const draftsOn = settings?.drafts !== false;
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState("emoji");
   const [makerOpen, setMakerOpen] = useState(false);
@@ -46,6 +49,67 @@ export default function ChatView({ chat, profile, users, stickers, onBack }) {
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
     [stickers]
   );
+
+  // Черновик сообщения.
+  useEffect(() => {
+    if (!draftsOn) return;
+    try {
+      const saved = localStorage.getItem(`desatka_draft_${chat.id}`);
+      if (saved) setText(saved);
+    } catch {
+      // ignore
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.id]);
+
+  useEffect(() => {
+    if (!draftsOn) return;
+    try {
+      if (text) localStorage.setItem(`desatka_draft_${chat.id}`, text);
+      else localStorage.removeItem(`desatka_draft_${chat.id}`);
+    } catch {
+      // ignore
+    }
+  }, [text, chat.id, draftsOn]);
+
+  // Магазин собеседника для автоответчика.
+  useEffect(() => {
+    if (chat.type !== "direct" || !d.peerUid) return;
+    const unsub = onValue(
+      ref(db, `shops/${d.peerUid}`),
+      (s) => setPeerShop(s.exists() ? s.val() : null),
+      () => {}
+    );
+    return () => {
+      unsub();
+      setPeerShop(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.id, chat.type, d.peerUid]);
+
+  // Автоответчик для бизнес-аккаунтов: отвечает на входящие сообщения.
+  useEffect(() => {
+    if (chat.type !== "direct" || !d.peerUid || !peerShop?.autoReply) return;
+    const lastAutoAt = messages
+      .filter((m) => m.autoReply === true)
+      .reduce((mx, m) => Math.max(mx, m.createdAt || 0), 0);
+    const pending = messages.find(
+      (m) => m.senderId === uid && !m.autoReply && (m.createdAt || 0) > lastAutoAt
+    );
+    if (!pending) return;
+    if (messages.some((m) => m.autoReply === true && m.replyTo === pending.id)) return;
+    push(ref(db, `messages/${chat.id}`), {
+      senderId: d.peerUid,
+      senderName: d.peer?.name || "Автоответчик",
+      senderAvatar: d.peer?.avatar || "🤖",
+      type: "text",
+      text: peerShop.autoReply,
+      createdAt: Date.now(),
+      autoReply: true,
+      replyTo: pending.id,
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, peerShop, chat.id, chat.type, uid, d.peerUid]);
 
   // Сообщения чата в реальном времени.
   useEffect(() => {
@@ -174,7 +238,7 @@ export default function ChatView({ chat, profile, users, stickers, onBack }) {
   }
 
   function onKeyDown(e) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && settings?.enterToSend !== false) {
       e.preventDefault();
       handleSendText();
     }
@@ -235,6 +299,7 @@ export default function ChatView({ chat, profile, users, stickers, onBack }) {
                   <div className="msg-author">
                     {m.senderName || "Пользователь"}
                     {isBotMsg && <span className="bot-tag">бот</span>}
+                    {m.autoReply && <span className="bot-tag">автоответ</span>}
                   </div>
                 )}
 
@@ -259,7 +324,7 @@ export default function ChatView({ chat, profile, users, stickers, onBack }) {
                     {m.sticker.label && <span className="sticker-label">{m.sticker.label}</span>}
                   </div>
                 ) : (
-                  <div className="msg-bubble">{(m.text || "").split("\n").map((line, i) => (
+                  <div className="msg-bubble" style={{ fontSize: fontPx + "px" }}>{(m.text || "").split("\n").map((line, i) => (
                     <span key={i}>
                       {line}
                       {i < (m.text || "").split("\n").length - 1 && <br />}
