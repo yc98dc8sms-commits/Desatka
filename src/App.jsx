@@ -4,6 +4,7 @@ import {
   ref,
   onValue,
   query,
+  runTransaction,
   orderByChild,
   limitToLast,
   set,
@@ -242,7 +243,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
 
-  // Тема оформления: 2 стандартные темы (белое на чёрном и чёрное на белом) + цветные.
+  // Тема оформления: 2 стандартные темы (белое на чёрном и чёрное на белом).
   useEffect(() => {
     if (!uid) return;
     const t = findTheme(settings?.theme);
@@ -427,6 +428,33 @@ export default function App() {
     return () => unsubs.forEach((fn) => fn());
   }, [uid, chatIdsKey]);
 
+  // Начисление Des продавцу за проданный NFT с маркета.
+  useEffect(() => {
+    if (!uid) return;
+    let stopped = false;
+    get(ref(db, `marketCredits/${uid}`))
+      .then(async (snap) => {
+        if (stopped || !snap.exists()) return;
+        const entries = Object.entries(snap.val() || {});
+        for (const [buyer, credit] of entries) {
+          const amount = Math.floor(Number(credit?.amount) || 0);
+          if (amount <= 0) continue;
+          try {
+            await runTransaction(ref(db, `users/${uid}/des`), (cur) =>
+              (typeof cur === "number" ? cur : 0) + amount
+            );
+            await remove(ref(db, `marketCredits/${uid}/${buyer}`));
+          } catch {
+            // попробуем при следующем запуске
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+    };
+  }, [uid]);
+
   if (!booted || !authReady) return <LoadingScreen />;
   if (!user) return <AuthScreen />;
   if (!profile || !privateReady) return <LoadingScreen caption="Синхронизация профиля…" />;
@@ -504,6 +532,7 @@ export default function App() {
               stickers={stickers}
               settings={settings}
               onBack={() => setActiveChatId(null)}
+              onOpenProfile={(id) => setViewUid(id)}
             />
           ) : (
             <div className="chat-placeholder">
