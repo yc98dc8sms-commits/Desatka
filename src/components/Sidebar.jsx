@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AvatarContent from "./AvatarContent";
+import { decryptText } from "../lib/crypto";
 import {
   chatDisplay,
   chatTypeIcon,
@@ -17,6 +18,31 @@ const TABS = [
   { id: "channel", label: "Каналы" },
   { id: "bot", label: "Боты" },
 ];
+
+/** Последнее сообщение чата: расшифровывает зашифрованный текст. */
+function LastPreview({ chatId, msg, chat }) {
+  const [dec, setDec] = useState(null);
+  const enc = !!(msg && msg.textEnc && !msg.text);
+
+  useEffect(() => {
+    let on = true;
+    setDec(null);
+    if (!enc) return undefined;
+    decryptText(chatId, msg.textEnc).then((t) => {
+      if (on) setDec(t || "");
+    });
+    return () => {
+      on = false;
+    };
+  }, [chatId, msg?.id, msg?.textEnc, enc]);
+
+  if (!msg) return <>{previewText(msg, chat)}</>;
+  if (enc) {
+    if (dec === null) return <span className="chat-last-lock">🔒 …</span>;
+    return <>{previewText({ ...msg, text: dec }, chat)}</>;
+  }
+  return <>{previewText(msg, chat)}</>;
+}
 
 export default function Sidebar({
   profile,
@@ -154,7 +180,9 @@ export default function Sidebar({
                   </span>
                   <span className="chat-item-time">{formatTime(last?.createdAt)}</span>
                 </span>
-                <span className="chat-item-last">{previewText(last, chat)}</span>
+                <span className="chat-item-last">
+                  <LastPreview chatId={chat.id} msg={last} chat={chat} />
+                </span>
               </span>
             </button>
           );

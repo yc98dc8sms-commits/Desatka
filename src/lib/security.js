@@ -101,8 +101,8 @@ export function totpUri(email, secret) {
   return `otpauth://totp/${label}?secret=${secret}&issuer=Desatka&algorithm=SHA1&digits=6&period=30`;
 }
 
-/** Хеширует облачный пароль (PBKDF2-SHA256). */
-export async function hashCloudPassword(password, saltHex) {
+/** Хеширует облачный пароль (PBKDF2-SHA256, 310 000 итераций). */
+export async function hashCloudPassword(password, saltHex, iterations = 310000) {
   const salt = saltHex ? hexToBytes(saltHex) : crypto.getRandomValues(new Uint8Array(16));
   const baseKey = await crypto.subtle.importKey(
     "raw",
@@ -112,18 +112,22 @@ export async function hashCloudPassword(password, saltHex) {
     ["deriveBits"]
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 120000, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
     baseKey,
     256
   );
-  return { hash: bytesToHex(new Uint8Array(bits)), salt: bytesToHex(salt) };
+  return { hash: bytesToHex(new Uint8Array(bits)), salt: bytesToHex(salt), iterations };
 }
 
 export async function verifyCloudPassword(password, stored) {
   if (!stored?.hash || !stored?.salt || !password) return false;
   try {
-    const res = await hashCloudPassword(password, stored.salt);
-    return res.hash === stored.hash;
+    // Сначала новый усиленный хеш, потом старый (120 000 итераций).
+    for (const it of [310000, 120000]) {
+      const res = await hashCloudPassword(password, stored.salt, it);
+      if (res.hash === stored.hash) return true;
+    }
+    return false;
   } catch {
     return false;
   }
