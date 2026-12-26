@@ -142,7 +142,9 @@ export default function ChatView({
       q,
       (snap) => {
         const arr = [];
-        snap.forEach((c) => arr.push({ id: c.key, ...c.val() }));
+        snap.forEach((c) => {
+          arr.push({ id: c.key, ...c.val() });
+        });
         setMessages(arr);
       },
       (err) => setError("Не удалось загрузить сообщения: " + err.message)
