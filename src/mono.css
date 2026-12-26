@@ -206,6 +206,51 @@ html[data-mode="light"] .app-shell.liquid .msg-bot .msg-bubble {
   opacity: 1 !important;
 }
 
+/* Подарки в сообщениях: всегда чёрно-белые и читаемые. */
+.gift-bubble {
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  color: var(--mono-fg) !important;
+  border: 1px solid var(--mono-line) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.gift-emoji {
+  background: var(--mono-card-2) !important;
+  border-color: var(--mono-line) !important;
+  box-shadow: none !important;
+}
+
+.gift-title {
+  color: var(--mono-fg) !important;
+}
+
+.gift-price {
+  color: var(--mono-muted) !important;
+}
+
+.msg-own .gift-bubble {
+  background: var(--mono-fg) !important;
+  color: var(--mono-bg) !important;
+  border-color: transparent !important;
+}
+
+.msg-own .gift-title {
+  color: var(--mono-bg) !important;
+}
+
+.msg-own .gift-price {
+  color: var(--mono-bg) !important;
+  opacity: 0.7;
+}
+
+.msg-own .gift-emoji {
+  background: transparent !important;
+  border-color: var(--mono-bg) !important;
+}
+
 .msg-time,
 .msg-author,
 .chat-sub,
