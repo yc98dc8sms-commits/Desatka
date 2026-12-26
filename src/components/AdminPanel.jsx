@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { ref, set, update } from "firebase/database";
 import { db } from "../firebase";
+import AvatarContent from "./AvatarContent";
 import { desBalance, isBanned, isPremium } from "../lib/constants";
 
 export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
   const [search, setSearch] = useState("");
+  const [desInput, setDesInput] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
@@ -72,6 +74,31 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
       setOkMsg(next ? `Аккаунт забанен: ${user.name}.` : `Аккаунт разбанен: ${user.name}.`);
     } catch (err) {
       setError("Не удалось изменить бан: " + err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function setDes(user) {
+    setError("");
+    setOkMsg("");
+    const raw = desInput[user.uid];
+    if (raw === undefined || String(raw).trim() === "") {
+      setError("Введи новый баланс для " + (user.name || "пользователя") + ".");
+      return;
+    }
+    const next = Math.floor(Number(raw));
+    if (!Number.isFinite(next) || next < 0) {
+      setError("Баланс должен быть числом от 0 и больше.");
+      return;
+    }
+    setBusyId(user.uid);
+    try {
+      await update(ref(db, `users/${user.uid}`), { des: next });
+      setDesInput((prev) => ({ ...prev, [user.uid]: "" }));
+      setOkMsg(`Новый баланс ${user.name}: ${next} Des.`);
+    } catch (err) {
+      setError("Не удалось изменить Des: " + err.message);
     } finally {
       setBusyId(null);
     }
@@ -159,7 +186,7 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
                   return (
                     <div className={"user-pick admin-row" + (banned ? " admin-row-banned" : "")} key={u.uid}>
                       <span className={"avatar avatar-md" + (premium ? " avatar-premium" : "")}>
-                        {u.avatar || "🙂"}
+                        <AvatarContent value={u.avatar} />
                       </span>
                       <span className="user-pick-info">
                         <span className={"user-pick-name" + (premium ? " name-premium" : "")}>
@@ -208,6 +235,30 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
                         >
                           +100 Des
                         </button>
+                        <span className="admin-des-set" style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <input
+                            style={{ width: 120, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--mono-line, rgba(255,255,255,0.2))", background: "transparent", color: "inherit", fontSize: 14 }}
+                            type="number"
+                            min="0"
+                            step="1"
+                            inputMode="numeric"
+                            value={desInput[u.uid] ?? ""}
+                            onChange={(e) =>
+                              setDesInput((prev) => ({ ...prev, [u.uid]: e.target.value }))
+                            }
+                            placeholder={`Баланс: ${desBalance(u)}`}
+                            aria-label={`Новый баланс для ${u.name || "пользователя"}`}
+                            disabled={busy}
+                          />
+                          <button
+                            type="button"
+                            className="btn-primary btn-small"
+                            disabled={busy}
+                            onClick={() => setDes(u)}
+                          >
+                            Установить
+                          </button>
+                        </span>
                       </div>
                     </div>
                   );
