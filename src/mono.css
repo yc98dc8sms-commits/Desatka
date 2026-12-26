@@ -108,10 +108,10 @@ html[data-mode="light"] .melody-btn-active {
 
 /* Премиум: жёлтая надпись и жёлтый значок PRO. */
 .badge-premium {
-  background: #ffd166 !important;
+  background: transparent !important;
   background-image: none !important;
-  color: #2a1c00 !important;
-  -webkit-text-fill-color: #2a1c00 !important;
+  color: #ffd166 !important;
+  -webkit-text-fill-color: #ffd166 !important;
   border: 1px solid #ffd166 !important;
   box-shadow: none !important;
 }
