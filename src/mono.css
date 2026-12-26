@@ -1,0 +1,1091 @@
+/* ============================================================
+   Desatka — строгий чёрно-белый стиль, стеклянное поле ввода,
+   читаемые сообщения, настройки как в iOS, NFT-маркет
+   ============================================================ */
+
+:root {
+  --mono-fg: #ffffff;
+  --mono-bg: #000000;
+  --mono-card: #161618;
+  --mono-card-2: #1f1f22;
+  --mono-line: rgba(255, 255, 255, 0.12);
+  --mono-muted: rgba(255, 255, 255, 0.58);
+}
+
+html[data-mode="light"] {
+  --mono-fg: #0b0b0c;
+  --mono-bg: #ffffff;
+  --mono-card: #f2f2f4;
+  --mono-card-2: #ffffff;
+  --mono-line: rgba(0, 0, 0, 0.1);
+  --mono-muted: rgba(0, 0, 0, 0.56);
+}
+
+/* Убираем цветные градиенты и эффекты в интерфейсе. */
+.app-shell.liquid,
+.profile-screen,
+.screen,
+.modal,
+.auth {
+  background-image: none !important;
+}
+
+.app-shell.liquid {
+  background-color: var(--mono-bg) !important;
+  color: var(--mono-fg);
+}
+
+.app-shell.liquid *,
+.profile-screen *,
+.modal *,
+.settings-screen * {
+  animation: none !important;
+}
+
+/* Кнопки: только чёрное и белое. */
+.btn-primary,
+.btn-send,
+.tab-active,
+.nav-item-active,
+.melody-btn-active {
+  background: var(--mono-fg) !important;
+  background-image: none !important;
+  color: var(--mono-bg) !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+html[data-mode="light"] .btn-primary,
+html[data-mode="light"] .btn-send,
+html[data-mode="light"] .tab-active,
+html[data-mode="light"] .melody-btn-active {
+  background: #111111 !important;
+  color: #ffffff !important;
+}
+
+.btn-ghost,
+.btn-icon,
+.search,
+.composer-input,
+.field input,
+.field textarea,
+.field select {
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  color: var(--mono-fg) !important;
+  border-color: var(--mono-line) !important;
+  box-shadow: none !important;
+}
+
+.profile-screen {
+  background: var(--mono-bg) !important;
+  color: var(--mono-fg) !important;
+}
+
+.profile-hero,
+.card,
+.set-card,
+.gift-item,
+.shop-item {
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  border-color: var(--mono-line) !important;
+  color: var(--mono-fg) !important;
+  box-shadow: none !important;
+}
+
+.des-chip,
+.badge-premium,
+.bot-tag,
+.featured-gift,
+.status-pill,
+.call-code {
+  background: transparent !important;
+  color: var(--mono-fg) !important;
+  border: 1px solid var(--mono-fg) !important;
+  box-shadow: none !important;
+}
+
+.name-premium,
+.profile-link,
+.me-brand,
+.section-label {
+  color: var(--mono-fg) !important;
+  background-image: none !important;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Аватарки: фото и эмодзи. */
+.avatar {
+  overflow: hidden;
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  border: 1px solid var(--mono-line);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+.nav-avatar {
+  background: var(--mono-card) !important;
+  color: var(--mono-fg);
+}
+
+/* ============ Сообщения: всегда хорошо видны ============ */
+.messages {
+  background: transparent !important;
+}
+
+.chat-view {
+  color: var(--mono-fg);
+}
+
+.app-shell.liquid .msg-bubble,
+.msg-bubble {
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  color: var(--mono-fg) !important;
+  border: 1px solid var(--mono-line) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+}
+
+html[data-mode="light"] .app-shell.liquid .msg-bubble,
+html[data-mode="light"] .msg-bubble {
+  background: #f1f1f3 !important;
+  color: #0b0b0c !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+.app-shell.liquid .msg-own .msg-bubble,
+.msg-own .msg-bubble,
+html[data-mode="light"] .app-shell.liquid .msg-own .msg-bubble {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  box-shadow: none !important;
+}
+
+html[data-mode="light"] .app-shell.liquid .msg-own .msg-bubble,
+html[data-mode="light"] .msg-own .msg-bubble {
+  background: #111111 !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+.app-shell.liquid .msg-bot .msg-bubble,
+.msg-bot .msg-bubble {
+  background: var(--mono-card) !important;
+  color: var(--mono-fg) !important;
+  border-style: dashed !important;
+}
+
+html[data-mode="light"] .app-shell.liquid .msg-bot .msg-bubble {
+  background: #ffffff !important;
+  color: #0b0b0c !important;
+}
+
+.msg-bubble {
+  min-height: 20px;
+  font-weight: 500;
+}
+
+.msg-row {
+  opacity: 1 !important;
+}
+
+.msg-time,
+.msg-author,
+.chat-sub,
+.messages-empty {
+  color: var(--mono-muted) !important;
+}
+
+.msg-author-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--mono-fg);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--mono-line);
+  text-underline-offset: 3px;
+}
+
+.msg-author-btn:disabled {
+  cursor: default;
+  text-decoration: none;
+  opacity: 0.75;
+}
+
+.msg-avatar-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.msg-avatar-btn:disabled {
+  cursor: default;
+}
+
+.chat-head-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-head-person:disabled {
+  cursor: default;
+}
+
+.chat-head-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chat-title {
+  color: var(--mono-fg);
+}
+
+/* Стикеры: монохром. */
+.sticker-bubble,
+.sticker-btn,
+.maker-preview {
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  border: 1px solid var(--mono-line) !important;
+  color: var(--mono-fg) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.sticker-photo {
+  display: block;
+  max-width: 132px;
+  max-height: 132px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.sticker-bubble .sticker-photo {
+  max-width: 180px;
+  max-height: 180px;
+}
+
+/* ============ Стеклянное поле ввода как на фото ============ */
+.composer.composer-glass {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  background: transparent !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.composer-round {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  background-image: none;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+.composer-round-active {
+  background: #ffffff;
+  color: #000000;
+}
+
+.composer-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 22px rgba(0, 0, 0, 0.18);
+}
+
+.composer-input.composer-input-glass {
+  flex: 1;
+  min-height: 44px;
+  max-height: 130px;
+  padding: 11px 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0;
+  color: #ffffff !important;
+  font-size: 16px;
+  outline: none;
+  resize: none;
+  box-shadow: none !important;
+}
+
+.composer-input-glass::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.composer-inner-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.composer-send {
+  background: #ffffff;
+  color: #000000;
+}
+
+html[data-mode="light"] .composer-round,
+html[data-mode="light"] .composer-pill {
+  border-color: rgba(0, 0, 0, 0.14);
+  background: rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+html[data-mode="light"] .composer-round,
+html[data-mode="light"] .composer-inner-btn {
+  color: #0b0b0c;
+}
+
+html[data-mode="light"] .composer-input.composer-input-glass {
+  color: #0b0b0c !important;
+}
+
+html[data-mode="light"] .composer-input-glass::placeholder {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+html[data-mode="light"] .composer-send {
+  background: #111111;
+  color: #ffffff;
+}
+
+/* ============ Новая панель стикеров ============ */
+.sticker-panel-new {
+  position: relative;
+  margin: 0 12px;
+  border-radius: 26px 26px 0 0;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card) !important;
+  background-image: none !important;
+  padding: 10px 12px 12px;
+  max-height: 56vh;
+  overflow-y: auto;
+  color: var(--mono-fg);
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.sp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+}
+
+.sp-head-btn {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--mono-line);
+  background: transparent;
+  color: var(--mono-fg);
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.sp-head-active {
+  background: var(--mono-fg);
+  color: var(--mono-bg);
+}
+
+.sp-quick {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: 1;
+}
+
+.sp-quick-item {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card-2);
+  color: var(--mono-fg);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.sp-quick-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sp-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sp-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card-2);
+  color: var(--mono-muted);
+}
+
+.sp-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--mono-fg);
+  font-size: 15px;
+}
+
+.sp-search-ico {
+  flex: none;
+  opacity: 0.65;
+}
+
+.sp-close,
+.sp-gear {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card-2);
+  color: var(--mono-fg);
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.sp-title {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mono-muted);
+  margin: 8px 0;
+}
+
+.sp-emoji-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.sp-emoji-btn {
+  flex: 1;
+  font-size: 26px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp-cell {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  padding: 4px;
+}
+
+.sp-body .panel-empty {
+  font-size: 13px;
+  padding: 12px;
+  text-align: center;
+}
+
+.sp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sp-tabs-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card-2);
+}
+
+.sp-tab {
+  flex: 1;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mono-muted);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.sp-tab-active {
+  background: var(--mono-fg);
+  color: var(--mono-bg);
+}
+
+/* ============ Настройки в стиле iOS, только ч/б ============ */
+.settings-screen {
+  background: var(--mono-bg) !important;
+  color: var(--mono-fg) !important;
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.set-card {
+  border-radius: 22px !important;
+  background: var(--mono-card) !important;
+  border: 1px solid var(--mono-line) !important;
+  overflow: hidden;
+  padding: 0 !important;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--mono-line);
+  background: transparent;
+  color: var(--mono-fg);
+}
+
+.set-row:last-child {
+  border-bottom: 0;
+}
+
+.set-row-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--mono-fg) !important;
+  color: var(--mono-bg) !important;
+}
+
+html[data-mode="dark"] .set-row-icon {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
+html[data-mode="light"] .set-row-icon {
+  background: #111111 !important;
+  color: #ffffff !important;
+}
+
+.set-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.set-row-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mono-fg);
+}
+
+.set-row-sub {
+  font-size: 13px;
+  color: var(--mono-muted);
+}
+
+.set-row-chevron {
+  color: var(--mono-muted);
+  font-size: 20px;
+}
+
+.section-label {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11.5px;
+  color: var(--mono-muted) !important;
+  padding: 12px 16px 4px;
+}
+
+.settings-top,
+.settings-head {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.settings-pane {
+  color: var(--mono-fg);
+}
+
+.settings-pane .card {
+  border-radius: 22px !important;
+}
+
+.settings-pane input[type="range"] {
+  accent-color: var(--mono-fg);
+}
+
+.settings-pane .theme-preview {
+  background: #ffffff !important;
+}
+
+.settings-pane .theme-card {
+  background: var(--mono-card);
+  border: 1px solid var(--mono-line);
+  color: var(--mono-fg);
+}
+
+.settings-pane .theme-card-active {
+  border-color: var(--mono-fg);
+}
+
+.settings-pane .theme-preview > span {
+  background: #000000 !important;
+}
+
+.settings-pane .theme-card:nth-child(2) .theme-preview {
+  background: #000000 !important;
+  border: 1px solid #ffffff;
+}
+
+.settings-pane .theme-card:nth-child(2) .theme-preview > span {
+  background: #ffffff !important;
+}
+
+/* ============ NFT: модели, фоны, маркет ============ */
+.nft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nft-title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.nft-title-gap {
+  margin-top: 18px;
+  margin-bottom: 8px;
+}
+
+.nft-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.nft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 18px;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card);
+  color: var(--mono-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nft-card-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.nft-card-sub {
+  font-size: 12px;
+  color: var(--mono-muted);
+}
+
+.nft-listed {
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.nft-stage {
+  position: relative;
+  width: 100%;
+  height: 210px;
+  border-radius: 18px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.nft-stage-small {
+  height: 120px;
+  border-radius: 13px;
+}
+
+.nft-emoji {
+  position: relative;
+  z-index: 3;
+  font-size: 74px;
+  line-height: 1;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35));
+}
+
+.nft-stage-small .nft-emoji {
+  font-size: 46px;
+}
+
+.nft-model-mark {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  bottom: 8px;
+  font-size: 30px;
+  opacity: 0.95;
+  pointer-events: none;
+}
+
+.nft-stage-small .nft-model-mark {
+  font-size: 20px;
+  right: 6px;
+  bottom: 4px;
+}
+
+.nft-model-tag {
+  position: absolute;
+  z-index: 4;
+  left: 10px;
+  top: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+/* 10 разных силуэтов-моделей. */
+.nft-shape {
+  position: absolute;
+  z-index: 1;
+  width: 58%;
+  aspect-ratio: 1;
+  opacity: 0.38;
+  background: #fff;
+  pointer-events: none;
+}
+
+.nft-shape-1 { border-radius: 50%; }
+.nft-shape-2 { border-radius: 18%; transform: rotate(45deg); }
+.nft-shape-3 { border-radius: 50%; box-shadow: 0 0 0 14px rgba(255, 255, 255, 0.35); background: transparent; border: 4px solid #fff; }
+.nft-shape-4 { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.nft-shape-5 { border-radius: 40% 60% 55% 45% / 55% 45% 60% 40%; }
+.nft-shape-6 { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.nft-shape-7 { border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, transparent 55%), radial-gradient(circle at 65% 65%, #fff, transparent 55%); }
+.nft-shape-8 { clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.nft-shape-9 { clip-path: polygon(0 100%, 50% 0, 100% 100%, 75% 100%, 50% 45%, 25% 100%); }
+.nft-shape-10 { border-radius: 50%; border: 10px solid #fff; background: transparent; box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.4); }
+
+/* Разные акценты для 10 моделей. */
+.nft-model-1 { filter: drop-shadow(0 0 6px #fff); }
+.nft-model-2 { transform: scale(1.12); }
+.nft-model-3 { filter: drop-shadow(0 0 12px #d8b4fe); }
+.nft-model-4 { filter: drop-shadow(0 0 10px #fde047); }
+.nft-model-5 { filter: drop-shadow(0 0 12px #fb923c); }
+.nft-model-6 { filter: drop-shadow(0 0 12px #7dd3fc); transform: rotate(-8deg); }
+.nft-model-7 { filter: drop-shadow(0 0 12px #a5b4fc); transform: scale(1.05); }
+.nft-model-8 { filter: drop-shadow(0 0 12px #f9a8d4); transform: rotate(8deg); }
+.nft-model-9 { filter: drop-shadow(0 4px 4px #000); transform: scale(1.1); }
+.nft-model-10 { filter: drop-shadow(0 0 14px #67e8f9); transform: rotate(180deg); }
+
+.nft-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.fx-glow .nft-fx { background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.55), transparent 60%); }
+.fx-sparkle .nft-fx { background-image: radial-gradient(#fff 1.5px, transparent 2px); background-size: 26px 26px; }
+.fx-stars .nft-fx { background-image: radial-gradient(#fff 2px, transparent 2.5px), radial-gradient(#fff 1px, transparent 1.6px); background-size: 46px 46px, 28px 28px; background-position: 0 0, 12px 10px; }
+.fx-fire .nft-fx { background: linear-gradient(0deg, rgba(255, 120, 0, 0.5), transparent 55%); }
+.fx-snow .nft-fx { background-image: radial-gradient(#fff 2px, transparent 2.6px); background-size: 30px 30px; }
+.fx-bubbles .nft-fx { background-image: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.7) 3px, transparent 4px); background-size: 34px 34px; }
+.fx-rays .nft-fx { background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 255, 255, 0.35) 0 8deg, transparent 8deg 24deg); }
+.fx-hearts .nft-fx { background-image: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.6) 3px, transparent 4px); background-size: 28px 28px; }
+.fx-aurora .nft-fx { background: linear-gradient(120deg, rgba(255, 255, 255, 0.35), transparent 40%, rgba(255, 255, 255, 0.25)); }
+.fx-lightning .nft-fx { background: linear-gradient(65deg, transparent 45%, rgba(255, 255, 255, 0.65) 48%, transparent 51%); }
+
+.nft-market-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nft-market-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 18px;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card);
+}
+
+.nft-market-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nft-market-open .nft-stage {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  border-radius: 12px;
+}
+
+.nft-market-open .nft-emoji {
+  font-size: 30px;
+}
+
+.nft-market-open .nft-model-mark {
+  font-size: 13px;
+  right: 3px;
+  bottom: 1px;
+}
+
+.nft-market-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nft-price {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.nft-catalog {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.nft-cat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--mono-line);
+  background: var(--mono-card);
+  position: relative;
+  overflow: hidden;
+  min-height: 78px;
+}
+
+.nft-cat-shape {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 46px;
+  height: 46px;
+  opacity: 0.16;
+  background: var(--mono-fg);
+}
+
+.nft-cat-model {
+  position: relative;
+  font-size: 24px;
+  z-index: 1;
+}
+
+.nft-cat-name {
+  position: relative;
+  font-size: 10.5px;
+  color: var(--mono-muted);
+  z-index: 1;
+  text-align: center;
+}
+
+.nft-cat-bg {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+}
+
+.nft-cat-bg > span:first-child {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--mono-line);
+}
+
+.nft-cat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nft-cat-tag {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mono-line);
+  font-size: 12px;
+}
+
+.nft-modal {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.nft-props {
+  display: flex;
+  flex-direction: column;
+  margin: 12px 0;
+  border-radius: 16px;
+  border: 1px solid var(--mono-line);
+  overflow: hidden;
+}
+
+.nft-prop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mono-line);
+  font-size: 14px;
+  background: var(--mono-card-2);
+}
+
+.nft-prop:last-child {
+  border-bottom: 0;
+}
+
+.nft-prop > span {
+  color: var(--mono-muted);
+}
+
+.nft-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.nft-listed-big {
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .nft-catalog {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
