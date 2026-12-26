@@ -96,7 +96,6 @@ html[data-mode="light"] .melody-btn-active {
 }
 
 .des-chip,
-.badge-premium,
 .bot-tag,
 .featured-gift,
 .status-pill,
@@ -107,7 +106,22 @@ html[data-mode="light"] .melody-btn-active {
   box-shadow: none !important;
 }
 
-.name-premium,
+/* Премиум: жёлтая надпись и жёлтый значок PRO. */
+.badge-premium {
+  background: #ffd166 !important;
+  background-image: none !important;
+  color: #2a1c00 !important;
+  -webkit-text-fill-color: #2a1c00 !important;
+  border: 1px solid #ffd166 !important;
+  box-shadow: none !important;
+}
+
+.name-premium {
+  color: #ffd166 !important;
+  -webkit-text-fill-color: #ffd166 !important;
+  background-image: none !important;
+}
+
 .profile-link,
 .me-brand,
 .section-label {
