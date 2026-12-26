@@ -9,8 +9,8 @@ import {
   remove,
 } from "firebase/database";
 import { db } from "../firebase";
+import { compressImage } from "../lib/security";
 import {
-  GRADIENTS,
   EMOJIS,
   chatDisplay,
   chatTypeLabel,
@@ -18,8 +18,19 @@ import {
   isPremium,
   memberCount,
 } from "../lib/constants";
+import AvatarContent from "./AvatarContent";
 
-export default function ChatView({ chat, profile, users, stickers, settings, onBack }) {
+const QUICK_EMOJI = ["😍", "🔥", "👍", "😂", "🥰", "😎", "🎉", "💯"];
+
+export default function ChatView({
+  chat,
+  profile,
+  users,
+  stickers,
+  settings,
+  onBack,
+  onOpenProfile,
+}) {
   const uid = profile.uid;
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -27,9 +38,10 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
   const fontPx = typeof settings?.fontSize === "number" ? settings.fontSize : 15;
   const draftsOn = settings?.drafts !== false;
   const [panelOpen, setPanelOpen] = useState(false);
-  const [panelTab, setPanelTab] = useState("emoji");
-  const [makerOpen, setMakerOpen] = useState(false);
-  const [draft, setDraft] = useState({ emoji: "😀", label: "", bg: 0 });
+  const [panelTab, setPanelTab] = useState("stickers");
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState({ emoji: "😀", label: "", photo: "" });
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [bot, setBot] = useState(null);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -49,6 +61,12 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
     [stickers]
   );
+
+  const visibleStickers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return myStickers;
+    return myStickers.filter((s) => (s.label || "").toLowerCase().includes(q));
+  }, [myStickers, search]);
 
   // Черновик сообщения.
   useEffect(() => {
@@ -208,22 +226,48 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
     await sendPayload({
       type: "sticker",
       text: "",
-      sticker: { emoji: sticker.emoji, label: sticker.label || "", bg: sticker.bg },
+      sticker: {
+        emoji: sticker.emoji || "🖼",
+        label: sticker.label || "",
+        photo: sticker.photo || "",
+      },
     });
   }
 
+  async function onStickerPhoto(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    if (!file.type.startsWith("image/")) {
+      setError("Выбери фото для стикера.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await compressImage(file, 512, 0.75);
+      setDraft((d0) => ({ ...d0, photo: dataUrl }));
+    } catch (err) {
+      setError("Не удалось загрузить фото: " + (err.message || "ошибка"));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
   async function saveSticker() {
-    const emoji = (draft.emoji || "😀").trim().slice(0, 8) || "😀";
+    if (!draft.photo && !draft.emoji.trim() && !draft.label.trim()) {
+      setError("Загрузи фото или выбери эмодзи для стикера.");
+      return;
+    }
     try {
       await push(ref(db, `stickers/${uid}`), {
-        emoji,
+        emoji: (draft.emoji || "🖼").trim().slice(0, 8) || "🖼",
         label: draft.label.trim().slice(0, 24),
-        bg: Number(draft.bg) || 0,
+        photo: draft.photo || "",
         createdAt: Date.now(),
       });
-      setMakerOpen(false);
-      setDraft({ emoji: "😀", label: "", bg: 0 });
-      setPanelTab("my");
+      setDraft({ emoji: "😀", label: "", photo: "" });
+      setPanelTab("stickers");
     } catch (err) {
       setError("Не удалось сохранить стикер: " + err.message);
     }
@@ -244,35 +288,53 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
     }
   }
 
+  function openPeerProfile(senderId) {
+    if (!onOpenProfile || !senderId) return;
+    if (senderId === uid) return;
+    if (typeof senderId === "string" && senderId.startsWith("bot:")) return;
+    onOpenProfile(senderId);
+  }
+
+  const hasText = text.trim().length > 0;
+
   return (
     <section className="chat-view">
       <header className="chat-head">
         <button className="btn-icon back-btn" onClick={onBack} aria-label="Назад">
           ←
         </button>
-        <span className={"avatar avatar-lg" + (peerPremium ? " avatar-premium" : "")}>
-          {d.avatar}
-        </span>
-        <div className="chat-head-info">
-          <div className={"chat-title" + (peerPremium ? " name-premium" : "")}>
-            {d.title}
-            {peerPremium && <span className="badge-premium">👑 PRO</span>}
-          </div>
-          <div className="chat-sub">
-            {chat.type === "direct"
-              ? "личный чат"
-              : chat.type === "bot"
-                ? "бот · отвечает автоматически"
-                : `${chatTypeLabel(chat)} · ${memberCount(chat)} участн.`}
-          </div>
-        </div>
+        <button
+          type="button"
+          className="chat-head-person"
+          onClick={() => d.peerUid && onOpenProfile && onOpenProfile(d.peerUid)}
+          disabled={!d.peerUid || !onOpenProfile}
+        >
+          <span className={"avatar avatar-lg" + (peerPremium ? " avatar-premium" : "")}>
+            <AvatarContent value={d.avatar} fallback="💬" />
+          </span>
+          <span className="chat-head-info">
+            <span className={"chat-title" + (peerPremium ? " name-premium" : "")}>
+              {d.title}
+              {peerPremium && <span className="badge-premium">PRO</span>}
+            </span>
+            <span className="chat-sub">
+              {chat.type === "direct"
+                ? "личный чат"
+                : chat.type === "bot"
+                  ? "бот · отвечает автоматически"
+                  : `${chatTypeLabel(chat)} · ${memberCount(chat)} участн.`}
+            </span>
+          </span>
+        </button>
       </header>
 
       <div className="messages">
         {error && <div className="chat-error">{error}</div>}
         {messages.length === 0 && !error && (
           <div className="messages-empty">
-            <span className="messages-empty-icon">{d.avatar}</span>
+            <span className="messages-empty-icon">
+              <AvatarContent value={d.avatar} fallback="💬" />
+            </span>
             <p>
               {chat.type === "channel"
                 ? "В канале пока нет публикаций."
@@ -286,18 +348,37 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
         {messages.map((m) => {
           const own = m.senderId === uid;
           const isBotMsg = typeof m.senderId === "string" && m.senderId.startsWith("bot:");
+          const sender = users?.[m.senderId];
+          const canOpen = !own && !isBotMsg && onOpenProfile;
           return (
             <div
               key={m.id}
               className={"msg-row" + (own ? " msg-own" : "") + (isBotMsg ? " msg-bot" : "")}
             >
               {!own && (
-                <span className="avatar avatar-sm msg-avatar">{m.senderAvatar || "🙂"}</span>
+                <button
+                  type="button"
+                  className="msg-avatar-btn"
+                  onClick={() => canOpen && openPeerProfile(m.senderId)}
+                  disabled={!canOpen}
+                  aria-label="Открыть профиль"
+                >
+                  <span className="avatar avatar-sm msg-avatar">
+                    <AvatarContent value={m.senderAvatar || sender?.avatar} />
+                  </span>
+                </button>
               )}
               <div className="msg-col">
                 {!own && (
                   <div className="msg-author">
-                    {m.senderName || "Пользователь"}
+                    <button
+                      type="button"
+                      className="msg-author-btn"
+                      onClick={() => canOpen && openPeerProfile(m.senderId)}
+                      disabled={!canOpen}
+                    >
+                      {m.senderName || "Пользователь"}
+                    </button>
                     {isBotMsg && <span className="bot-tag">бот</span>}
                     {m.autoReply && <span className="bot-tag">автоответ</span>}
                   </div>
@@ -312,24 +393,23 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
                     </span>
                   </div>
                 ) : m.type === "sticker" && m.sticker ? (
-                  <div
-                    className={"sticker-bubble" + (Number(m.sticker.bg) < 0 ? " sticker-plain" : "")}
-                    style={
-                      Number(m.sticker.bg) >= 0
-                        ? { background: GRADIENTS[Number(m.sticker.bg) % GRADIENTS.length] }
-                        : undefined
-                    }
-                  >
-                    <span className="sticker-emoji">{m.sticker.emoji}</span>
+                  <div className="sticker-bubble sticker-plain">
+                    {m.sticker.photo ? (
+                      <img className="sticker-photo" src={m.sticker.photo} alt="Стикер" />
+                    ) : (
+                      <span className="sticker-emoji">{m.sticker.emoji}</span>
+                    )}
                     {m.sticker.label && <span className="sticker-label">{m.sticker.label}</span>}
                   </div>
                 ) : (
-                  <div className="msg-bubble" style={{ fontSize: fontPx + "px" }}>{(m.text || "").split("\n").map((line, i) => (
-                    <span key={i}>
-                      {line}
-                      {i < (m.text || "").split("\n").length - 1 && <br />}
-                    </span>
-                  ))}</div>
+                  <div className="msg-bubble" style={{ fontSize: fontPx + "px" }}>
+                    {(m.text || "").split("\n").map((line, i, arr) => (
+                      <span key={i}>
+                        {line}
+                        {i < arr.length - 1 && <br />}
+                      </span>
+                    ))}
+                  </div>
                 )}
 
                 <div className="msg-time">{formatTime(m.createdAt)}</div>
@@ -341,205 +421,336 @@ export default function ChatView({ chat, profile, users, stickers, settings, onB
       </div>
 
       {panelOpen && (
-        <div className="sticker-panel">
-          <div className="panel-head">
-            <div className="panel-tabs">
+        <div className="sticker-panel sticker-panel-new">
+          <div className="sp-head">
+            <button
+              type="button"
+              className="sp-head-btn"
+              title="Создать стикер"
+              onClick={() => setPanelTab("maker")}
+            >
+              ＋
+            </button>
+            <button
+              type="button"
+              className={"sp-head-btn" + (panelTab === "stickers" ? " sp-head-active" : "")}
+              title="Мои стикеры"
+              onClick={() => setPanelTab("stickers")}
+            >
+              ▭
+            </button>
+            <button
+              type="button"
+              className={"sp-head-btn" + (panelTab === "emoji" ? " sp-head-active" : "")}
+              title="Эмодзи"
+              onClick={() => setPanelTab("emoji")}
+            >
+              ◷
+            </button>
+            <div className="sp-quick">
+              {myStickers.slice(0, 5).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="sp-quick-item"
+                  onClick={() => sendSticker(s)}
+                >
+                  {s.photo ? <img src={s.photo} alt="" /> : s.emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="sp-search-row">
+            <div className="sp-search">
+              <span>⌕</span>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Поиск"
+              />
+              <span className="sp-search-ico">♡</span>
+              <span className="sp-search-ico">👍</span>
+              <span className="sp-search-ico">😀</span>
+            </div>
+            <button
+              type="button"
+              className="sp-close"
+              onClick={() => setPanelOpen(false)}
+              aria-label="Закрыть"
+            >
+              ✕
+            </button>
+          </div>
+
+          {panelTab === "stickers" && (
+            <div className="sp-body">
+              <div className="sp-title">Популярные стикеры</div>
+              <div className="sp-emoji-row">
+                {QUICK_EMOJI.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    className="sp-emoji-btn"
+                    onClick={() =>
+                      sendPayload({
+                        type: "sticker",
+                        text: "",
+                        sticker: { emoji: e, label: "", photo: "" },
+                      })
+                    }
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+              <div className="sp-title">Мои стикеры</div>
+              {visibleStickers.length === 0 && (
+                <div className="panel-empty">
+                  {myStickers.length === 0
+                    ? "Стикеров пока нет. Нажми «＋», загрузи фото с телефона и сохрани стикер."
+                    : "Ничего не найдено."}
+                </div>
+              )}
+              <div className="sp-grid">
+                {visibleStickers.map((s) => (
+                  <div key={s.id} className="sticker-cell">
+                    <button
+                      type="button"
+                      className="sticker-btn sp-cell"
+                      onClick={() => sendSticker(s)}
+                      title="Отправить стикер"
+                    >
+                      {s.photo ? (
+                        <img className="sticker-photo" src={s.photo} alt="" />
+                      ) : (
+                        <span className="sticker-emoji">{s.emoji}</span>
+                      )}
+                      {s.label && <span className="sticker-label">{s.label}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className="sticker-del"
+                      onClick={() => deleteSticker(s.id)}
+                      title="Удалить стикер"
+                      aria-label="Удалить стикер"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {panelTab === "emoji" && (
+            <div className="sp-body">
+              <div className="sp-title">Эмодзи</div>
+              <div className="emoji-grid">
+                {EMOJIS.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    className="emoji-btn"
+                    onClick={() =>
+                      sendPayload({
+                        type: "sticker",
+                        text: "",
+                        sticker: { emoji: e, label: "", photo: "" },
+                      })
+                    }
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {panelTab === "maker" && (
+            <div className="sp-body">
+              <div className="sp-title">Новый стикер</div>
+              <div className="maker">
+                <div className="maker-preview-wrap">
+                  <div className="maker-preview">
+                    {draft.photo ? (
+                      <img className="sticker-photo" src={draft.photo} alt="" />
+                    ) : (
+                      <span className="sticker-emoji">{draft.emoji || "😀"}</span>
+                    )}
+                    {draft.label && <span className="sticker-label">{draft.label}</span>}
+                  </div>
+                </div>
+                <div className="maker-form">
+                  <label className="btn-primary btn-small btn-file">
+                    {photoBusy ? "Загружаем…" : "📷 Фото с телефона"}
+                    <input type="file" accept="image/*" onChange={onStickerPhoto} disabled={photoBusy} hidden />
+                  </label>
+                  {draft.photo && (
+                    <button
+                      type="button"
+                      className="btn-ghost btn-small"
+                      onClick={() => setDraft({ ...draft, photo: "" })}
+                    >
+                      Убрать фото
+                    </button>
+                  )}
+                  <label className="field">
+                    <span>Эмодзи или символы</span>
+                    <input
+                      type="text"
+                      value={draft.emoji}
+                      maxLength={8}
+                      placeholder="😀"
+                      onChange={(e) => setDraft({ ...draft, emoji: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Подпись (необязательно)</span>
+                    <input
+                      type="text"
+                      value={draft.label}
+                      maxLength={24}
+                      placeholder="Например: Топ!"
+                      onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+                    />
+                  </label>
+                  <div className="maker-actions">
+                    <button type="button" className="btn-primary" onClick={saveSticker}>
+                      Сохранить стикер
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setPanelTab("stickers")}
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="sp-tabs">
+            <div className="sp-tabs-pill">
               <button
                 type="button"
-                className={"tab" + (panelTab === "emoji" ? " tab-active" : "")}
+                className={"sp-tab" + (panelTab === "stickers" ? " sp-tab-active" : "")}
+                onClick={() => setPanelTab("stickers")}
+              >
+                Стикеры
+              </button>
+              <button
+                type="button"
+                className={"sp-tab" + (panelTab === "emoji" ? " sp-tab-active" : "")}
                 onClick={() => setPanelTab("emoji")}
               >
                 Эмодзи
               </button>
               <button
                 type="button"
-                className={"tab" + (panelTab === "my" ? " tab-active" : "")}
-                onClick={() => setPanelTab("my")}
+                className={"sp-tab" + (panelTab === "maker" ? " sp-tab-active" : "")}
+                onClick={() => setPanelTab("maker")}
               >
-                Мои стикеры ({myStickers.length})
-              </button>
-              <button
-                type="button"
-                className={"tab" + (panelTab === "maker" ? " tab-active" : "")}
-                onClick={() => {
-                  setPanelTab("maker");
-                  setMakerOpen(true);
-                }}
-              >
-                ✨ Создать стикер
+                GIF
               </button>
             </div>
             <button
               type="button"
-              className="btn-icon"
-              onClick={() => setPanelOpen(false)}
-              aria-label="Закрыть панель"
+              className="sp-gear"
+              title="Создать стикер"
+              onClick={() => setPanelTab("maker")}
             >
-              ✕
+              ⚙
             </button>
           </div>
-
-          {panelTab === "emoji" && (
-            <div className="emoji-grid">
-              {EMOJIS.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  className="emoji-btn"
-                  onClick={() =>
-                    sendPayload({
-                      type: "sticker",
-                      text: "",
-                      sticker: { emoji: e, label: "", bg: -1 },
-                    })
-                  }
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {panelTab === "my" && (
-            <div className="my-stickers">
-              {myStickers.length === 0 && (
-                <div className="panel-empty">
-                  У тебя пока нет стикеров. Открой вкладку «✨ Создать стикер».
-                </div>
-              )}
-              {myStickers.map((s) => (
-                <div key={s.id} className="sticker-cell">
-                  <button
-                    type="button"
-                    className="sticker-btn"
-                    style={{
-                      background:
-                        Number(s.bg) >= 0 ? GRADIENTS[Number(s.bg) % GRADIENTS.length] : undefined,
-                    }}
-                    onClick={() => sendSticker(s)}
-                    title="Отправить стикер"
-                  >
-                    <span className="sticker-emoji">{s.emoji}</span>
-                    {s.label && <span className="sticker-label">{s.label}</span>}
-                  </button>
-                  <button
-                    type="button"
-                    className="sticker-del"
-                    onClick={() => deleteSticker(s.id)}
-                    title="Удалить стикер"
-                    aria-label="Удалить стикер"
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {panelTab === "maker" && (
-            <div className="maker">
-              <div className="maker-preview-wrap">
-                <div
-                  className="maker-preview"
-                  style={{ background: GRADIENTS[Number(draft.bg) % GRADIENTS.length] }}
-                >
-                  <span className="sticker-emoji">{draft.emoji || "😀"}</span>
-                  {draft.label && <span className="sticker-label">{draft.label}</span>}
-                </div>
-              </div>
-              <div className="maker-form">
-                <label className="field">
-                  <span>Эмодзи или символы</span>
-                  <input
-                    type="text"
-                    value={draft.emoji}
-                    maxLength={8}
-                    placeholder="😀"
-                    onChange={(e) => setDraft({ ...draft, emoji: e.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  <span>Подпись (необязательно)</span>
-                  <input
-                    type="text"
-                    value={draft.label}
-                    maxLength={24}
-                    placeholder="Например: Топ!"
-                    onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-                  />
-                </label>
-                <div className="field">
-                  <span>Фон</span>
-                  <div className="swatches">
-                    {GRADIENTS.map((g, i) => (
-                      <button
-                        key={g}
-                        type="button"
-                        className={"swatch" + (Number(draft.bg) === i ? " swatch-active" : "")}
-                        style={{ background: g }}
-                        onClick={() => setDraft({ ...draft, bg: i })}
-                        aria-label={`Фон ${i + 1}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <div className="maker-actions">
-                  <button type="button" className="btn-primary" onClick={saveSticker}>
-                    Сохранить стикер
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => {
-                      setPanelTab("my");
-                      setMakerOpen(false);
-                    }}
-                  >
-                    Отмена
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
       {canPost ? (
-        <form className="composer" onSubmit={handleSendText}>
+        <form className="composer composer-glass" onSubmit={handleSendText}>
           <button
             type="button"
-            className={"btn-icon composer-sticker" + (panelOpen ? " btn-icon-active" : "")}
+            className={"composer-round" + (panelOpen ? " composer-round-active" : "")}
             onClick={() => setPanelOpen((v) => !v)}
-            title="Стикеры и эмодзи"
-            aria-label="Стикеры и эмодзи"
+            title="Стикеры и вложения"
+            aria-label="Стикеры и вложения"
           >
-            😊
-          </button>
-          <textarea
-            ref={inputRef}
-            className="composer-input"
-            rows={1}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={
-              chat.type === "bot" ? "Напиши боту…" : "Сообщение… (Enter — отправить)"
-            }
-          />
-          <button
-            type="submit"
-            className="btn-send"
-            disabled={!text.trim() || sending}
-            aria-label="Отправить"
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <path d="M3 11.5L21 3l-8.5 18-2.6-7.4L3 11.5z" fill="currentColor" />
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path
+                d="M8 12.5l6.4-6.4a3 3 0 014.2 4.2l-8.2 8.2a4.5 4.5 0 01-6.4-6.4l8.1-8.1"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
+          <div className="composer-pill">
+            <textarea
+              ref={inputRef}
+              className="composer-input composer-input-glass"
+              rows={1}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder={
+                chat.type === "bot" ? "Напиши боту…" : "Сообщение"
+              }
+            />
+            <button
+              type="button"
+              className="composer-inner-btn"
+              onClick={() => {
+                setPanelTab("emoji");
+                setPanelOpen(true);
+              }}
+              title="Стикеры и эмодзи"
+              aria-label="Стикеры и эмодзи"
+            >
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M8 14c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="9" cy="10" r="1.2" fill="currentColor" />
+                <circle cx="15" cy="10" r="1.2" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+          {hasText ? (
+            <button
+              type="submit"
+              className="composer-round composer-send"
+              disabled={sending}
+              aria-label="Отправить"
+            >
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                <path d="M3 11.5L21 3l-8.5 18-2.6-7.4L3 11.5z" fill="currentColor" />
+              </svg>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="composer-round"
+              onClick={() => {
+                setPanelTab("maker");
+                setPanelOpen(true);
+              }}
+              title="Голосовые сообщения и стикеры"
+              aria-label="Голосовые сообщения и стикеры"
+            >
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M6 11a6 6 0 0012 0M12 17v4M8 21h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
         </form>
       ) : (
         <div className="channel-lock">
-          📢 В этом канале публикуют только владелец и администраторы.
+          В этом канале публикуют только владелец и администраторы.
         </div>
       )}
     </section>
