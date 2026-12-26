@@ -5,6 +5,9 @@ import { auth, db } from "../firebase";
 import { desBalance, formatWhen, chatDisplay } from "../lib/constants";
 import { AccountTab, SecurityTab, SessionsTab, ThemesTab } from "./SettingsModal";
 import GiftCenter from "./GiftCenter";
+import NftMarket from "./NftMarket";
+import MonoIcon from "./MonoIcon";
+import AvatarContent from "./AvatarContent";
 
 const CARD_ROWS = [
   {
@@ -58,14 +61,15 @@ const DESATKA_ROWS = [
   { id: "gifts", icon: "🎁", color: "#e84393", title: "Подарки", sub: "Купить, улучшить, поставить к имени" },
   { id: "referral", icon: "🤝", color: "#e67e22", title: "Реферальная программа", sub: "Пригласи друга и получи 500 Des" },
   { id: "design", icon: "🎨", color: "#8e44ad", title: "Оформление", sub: "Темы и фото на фон" },
-  { id: "profile", icon: "🙂", color: "#2980b9", title: "Профиль", sub: "Имя, аватар, рамка, подарки" },
+  { id: "profile", icon: "🙂", color: "#2980b9", title: "Профиль", sub: "Имя, аватар, баннер, подарки" },
+  { id: "nft", icon: "⬢", color: "#555", title: "NFT и маркет", sub: "Модели, фоны, продажа NFT" },
 ];
 
 function Row({ row, onClick, danger }) {
   return (
     <button type="button" className={"set-row" + (danger ? " set-row-danger" : "")} onClick={onClick}>
-      <span className="set-row-icon" style={{ background: row.color || "#333" }}>
-        {row.icon}
+      <span className="set-row-icon">
+        <MonoIcon id={row.id} />
       </span>
       <span className="set-row-body">
         <span className="set-row-title">{row.title}</span>
@@ -106,6 +110,7 @@ export default function SettingsScreen({
       gifts: "Подарки",
       referral: "Реферальная программа",
       design: "Оформление",
+      nft: "NFT и маркет",
       phone: "Номер телефона",
       accounts: "Мои аккаунты",
       delete: "Удалить аккаунт",
@@ -125,6 +130,7 @@ export default function SettingsScreen({
             <LockPanel uid={uid} profile={profile} security={security} sid={sid} />
           )}
           {sub === "design" && <ThemesTab uid={uid} settings={settings} />}
+          {sub === "nft" && <NftMarket me={profile} users={users} />}
           {sub === "gifts" && <GiftCenter me={profile} onShop={onShop} />}
           {sub === "referral" && <ReferralPanel uid={uid} users={users} />}
           {sub === "business" && <BusinessPanel uid={uid} profile={profile} onVerify={() => setSub("phone")} />}
@@ -171,7 +177,7 @@ export default function SettingsScreen({
     <section className="screen settings-screen">
       <header className="screen-head settings-head">
         <div className="settings-user">
-          <span className="avatar avatar-md">{profile.avatar || "🙂"}</span>
+          <span className="avatar avatar-md"><AvatarContent value={profile.avatar} /></span>
           <div>
             <div className="settings-user-name">{profile.name}</div>
             <div className="settings-user-sub">💎 {des} Des · {profile.email || "телефон"}</div>
