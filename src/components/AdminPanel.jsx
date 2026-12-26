@@ -79,24 +79,21 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
     }
   }
 
-  async function setDes(user) {
+  async function giveCustomDes(user) {
     setError("");
     setOkMsg("");
     const raw = desInput[user.uid];
-    if (raw === undefined || String(raw).trim() === "") {
-      setError("Введи новый баланс для " + (user.name || "пользователя") + ".");
+    const amount = Math.floor(Number(raw));
+    if (raw === undefined || String(raw).trim() === "" || !Number.isFinite(amount) || amount <= 0) {
+      setError("Введи, сколько Des хочешь дать: число больше 0.");
       return;
     }
-    const next = Math.floor(Number(raw));
-    if (!Number.isFinite(next) || next < 0) {
-      setError("Баланс должен быть числом от 0 и больше.");
-      return;
-    }
+    const next = desBalance(user) + amount;
     setBusyId(user.uid);
     try {
       await update(ref(db, `users/${user.uid}`), { des: next });
       setDesInput((prev) => ({ ...prev, [user.uid]: "" }));
-      setOkMsg(`Новый баланс ${user.name}: ${next} Des.`);
+      setOkMsg(`Выдано ${amount} Des: ${user.name}. Баланс: ${next} Des.`);
     } catch (err) {
       setError("Не удалось изменить Des: " + err.message);
     } finally {
@@ -246,17 +243,17 @@ export default function AdminPanel({ uid, adminUid, users, profile, onClose }) {
                             onChange={(e) =>
                               setDesInput((prev) => ({ ...prev, [u.uid]: e.target.value }))
                             }
-                            placeholder={`Баланс: ${desBalance(u)}`}
-                            aria-label={`Новый баланс для ${u.name || "пользователя"}`}
+                            placeholder="Сколько дать Des"
+                            aria-label={`Сколько Des дать: ${u.name || "пользователь"}`}
                             disabled={busy}
                           />
                           <button
                             type="button"
                             className="btn-primary btn-small"
                             disabled={busy}
-                            onClick={() => setDes(u)}
+                            onClick={() => giveCustomDes(u)}
                           >
-                            Установить
+                            Выдать
                           </button>
                         </span>
                       </div>
