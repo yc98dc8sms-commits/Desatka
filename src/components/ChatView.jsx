@@ -7,11 +7,12 @@ import {
   orderByChild,
   limitToLast,
   remove,
+  update,
 } from "firebase/database";
 import { db } from "../firebase";
 import { compressImage } from "../lib/security";
+import { decryptText, encryptText } from "../lib/crypto";
 import {
-  EMOJIS,
   chatDisplay,
   chatTypeLabel,
   formatTime,
@@ -19,8 +20,9 @@ import {
   memberCount,
 } from "../lib/constants";
 import AvatarContent from "./AvatarContent";
+import StickerPanel from "./StickerPanel";
 
-const QUICK_EMOJI = ["😍", "🔥", "👍", "😂", "🥰", "😎", "🎉", "💯"];
+const REACTIONS = ["❤️", "🔥", "👍", "😂"];
 
 export default function ChatView({
   chat,
@@ -33,21 +35,32 @@ export default function ChatView({
 }) {
   const uid = profile.uid;
   const [messages, setMessages] = useState([]);
+  const [texts, setTexts] = useState({});
   const [text, setText] = useState("");
   const [peerShop, setPeerShop] = useState(null);
   const fontPx = typeof settings?.fontSize === "number" ? settings.fontSize : 15;
   const draftsOn = settings?.drafts !== false;
+  const chatBg = typeof settings?.chatBg === "string" ? settings.chatBg : "";
+  const lightMode = settings?.theme === "light";
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState("stickers");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState({ emoji: "😀", label: "", photo: "" });
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [bgBusy, setBgBusy] = useState(false);
   const [bot, setBot] = useState(null);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [msgSearchOpen, setMsgSearchOpen] = useState(false);
+  const [msgQuery, setMsgQuery] = useState("");
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
+  const photoInputRef = useRef(null);
+  const bgInputRef = useRef(null);
+  const cacheRef = useRef(new Map());
 
   const d = chatDisplay(chat, uid, users);
   const myRole = chat.members?.[uid]?.role || "member";
@@ -67,6 +80,15 @@ export default function ChatView({
     if (!q) return myStickers;
     return myStickers.filter((s) => (s.label || "").toLowerCase().includes(q));
   }, [myStickers, search]);
+
+  function msgText(m) {
+    if (!m) return "";
+    if (m.textEnc && !m.text) {
+      if (texts[m.id] !== undefined) return texts[m.id];
+      return cacheRef.current.get(m.id) || "";
+    }
+    return m.text || "";
+  }
 
   // Черновик сообщения.
   useEffect(() => {
@@ -132,6 +154,8 @@ export default function ChatView({
   // Сообщения чата в реальном времени.
   useEffect(() => {
     setMessages([]);
+    setTexts({});
+    cacheRef.current = new Map();
     setError("");
     const q = query(
       ref(db, `messages/${chat.id}`),
@@ -146,6 +170,14 @@ export default function ChatView({
           arr.push({ id: c.key, ...c.val() });
         });
         setMessages(arr);
+        arr.forEach((m) => {
+          if (!m.textEnc || m.text) return;
+          if (cacheRef.current.has(m.id)) return;
+          decryptText(chat.id, m.textEnc).then((t) => {
+            cacheRef.current.set(m.id, t);
+            setTexts((prev) => ({ ...prev, [m.id]: t }));
+          });
+        });
       },
       (err) => setError("Не удалось загрузить сообщения: " + err.message)
     );
@@ -168,12 +200,23 @@ export default function ChatView({
   }, [messages.length, chat.id]);
 
   async function pushMessage(payload) {
+    const body = { ...payload };
+    if (body.type === "text" && typeof body.text === "string") {
+      const plain = body.text;
+      body.textEnc = await encryptText(chat.id, plain);
+      body.text = "";
+      body.enc = "aes-gcm";
+    } else if (body.type === "image" && typeof body.text === "string" && body.text) {
+      body.textEnc = await encryptText(chat.id, body.text);
+      body.text = "";
+      body.enc = "aes-gcm";
+    }
     await push(ref(db, `messages/${chat.id}`), {
       senderId: uid,
       senderName: profile.name,
       senderAvatar: profile.avatar,
       createdAt: Date.now(),
-      ...payload,
+      ...body,
     });
   }
 
@@ -183,6 +226,8 @@ export default function ChatView({
     const raw = (payload.text || "").trim().toLowerCase();
     if (payload.type === "sticker") {
       reply = "Классный стикер! 😎";
+    } else if (payload.type === "image") {
+      reply = "Классное фото! 📸";
     } else if (Array.isArray(bot.rules)) {
       const hit = bot.rules.find(
         (r) => r && r.trigger && raw.includes(r.trigger.toLowerCase().trim()) && r.reply
@@ -219,9 +264,77 @@ export default function ChatView({
     e?.preventDefault();
     const trimmed = text.trim();
     if (!trimmed || !canPost) return;
+
+    if (editing) {
+      try {
+        const textEnc = await encryptText(chat.id, trimmed);
+        await update(ref(db, `messages/${chat.id}/${editing.id}`), {
+          text: "",
+          textEnc,
+          editedAt: Date.now(),
+          edited: true,
+        });
+        cacheRef.current.set(editing.id, trimmed);
+        setTexts((prev) => ({ ...prev, [editing.id]: trimmed }));
+        setEditing(null);
+        setText("");
+      } catch (err) {
+        setError("Не удалось изменить сообщение: " + err.message);
+      }
+      return;
+    }
+
     setText("");
-    await sendPayload({ type: "text", text: trimmed });
+    const reply = replyTo
+      ? {
+          id: replyTo.id,
+          name: replyTo.senderName || "Пользователь",
+          text: msgText(replyTo).slice(0, 120),
+        }
+      : null;
+    setReplyTo(null);
+    await sendPayload({ type: "text", text: trimmed, ...(reply ? { replyTo: reply } : {}) });
     inputRef.current?.focus();
+  }
+
+  function startReply(m) {
+    setEditing(null);
+    setReplyTo(m);
+    inputRef.current?.focus();
+  }
+
+  function startEdit(m) {
+    setReplyTo(null);
+    setEditing(m);
+    setText(msgText(m));
+    inputRef.current?.focus();
+  }
+
+  async function deleteMessage(m) {
+    setError("");
+    try {
+      await remove(ref(db, `messages/${chat.id}/${m.id}`));
+    } catch (err) {
+      setError("Не удалось удалить сообщение: " + err.message);
+    }
+  }
+
+  async function toggleReaction(m, emoji) {
+    setError("");
+    try {
+      const mine = !!m.reactions?.[emoji]?.[uid];
+      await update(ref(db, `messages/${chat.id}/${m.id}/reactions/${emoji}`), {
+        [uid]: mine ? null : true,
+      });
+    } catch (err) {
+      setError("Не удалось поставить реакцию: " + (err.message || "опубликуй правила базы"));
+    }
+  }
+
+  function cancelComposerMode() {
+    setReplyTo(null);
+    setEditing(null);
+    setText("");
   }
 
   async function sendSticker(sticker) {
@@ -253,6 +366,59 @@ export default function ChatView({
       setError("Не удалось загрузить фото: " + (err.message || "ошибка"));
     } finally {
       setPhotoBusy(false);
+    }
+  }
+
+  async function onChatPhoto(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    if (!file.type.startsWith("image/")) {
+      setError("Выбери фото для сообщения.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await compressImage(file, 1280, 0.72);
+      setPanelOpen(false);
+      await sendPayload({ type: "image", text: "", image: dataUrl });
+    } catch (err) {
+      setError("Не удалось загрузить фото: " + (err.message || "ошибка"));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function onChatBg(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    if (!file.type.startsWith("image/")) {
+      setError("Выбери фото для фона чата.");
+      return;
+    }
+    setBgBusy(true);
+    try {
+      const dataUrl = await compressImage(file, 1600, 0.72);
+      await update(ref(db, `settings/${uid}`), { chatBg: dataUrl });
+    } catch (err) {
+      setError("Не удалось поставить фон: " + (err.message || "ошибка"));
+    } finally {
+      setBgBusy(false);
+    }
+  }
+
+  async function removeChatBg() {
+    setBgBusy(true);
+    setError("");
+    try {
+      await update(ref(db, `settings/${uid}`), { chatBg: null });
+    } catch (err) {
+      setError("Не удалось убрать фон: " + (err.message || "ошибка"));
+    } finally {
+      setBgBusy(false);
     }
   }
 
@@ -299,6 +465,23 @@ export default function ChatView({
 
   const hasText = text.trim().length > 0;
 
+  const shownMessages = useMemo(() => {
+    const q = msgQuery.trim().toLowerCase();
+    if (!q) return messages;
+    return messages.filter((m) => msgText(m).toLowerCase().includes(q));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, msgQuery, texts]);
+
+  const messagesStyle = chatBg
+    ? {
+        backgroundImage: `linear-gradient(${
+          lightMode ? "rgba(255,255,255,0.72)" : "rgba(0,0,0,0.6)"
+        }, ${lightMode ? "rgba(255,255,255,0.72)" : "rgba(0,0,0,0.6)"}), url("${chatBg}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : undefined;
+
   return (
     <section className="chat-view">
       <header className="chat-head">
@@ -328,9 +511,61 @@ export default function ChatView({
             </span>
           </span>
         </button>
+        <div className="chat-head-actions">
+          <button
+            type="button"
+            className="btn-icon chat-head-btn"
+            title="Поиск по сообщениям"
+            aria-label="Поиск по сообщениям"
+            onClick={() => {
+              setMsgSearchOpen((v) => !v);
+              setMsgQuery("");
+            }}
+          >
+            ⌕
+          </button>
+          <button
+            type="button"
+            className="btn-icon chat-head-btn"
+            title={chatBg ? "Сменить фон чата" : "Поставить фото на фон чата"}
+            aria-label="Фон чата"
+            disabled={bgBusy}
+            onClick={() => bgInputRef.current?.click()}
+          >
+            {bgBusy ? "…" : "🖼"}
+          </button>
+          {chatBg && (
+            <button
+              type="button"
+              className="btn-icon chat-head-btn"
+              title="Убрать фон чата"
+              aria-label="Убрать фон чата"
+              disabled={bgBusy}
+              onClick={removeChatBg}
+            >
+              ✕
+            </button>
+          )}
+          <input ref={bgInputRef} type="file" accept="image/*" hidden onChange={onChatBg} />
+        </div>
       </header>
 
-      <div className="messages">
+      {msgSearchOpen && (
+        <div className="msg-search-bar">
+          <input
+            type="search"
+            value={msgQuery}
+            onChange={(e) => setMsgQuery(e.target.value)}
+            placeholder="Поиск в этом чате"
+            autoFocus
+          />
+          <span className="msg-search-count">
+            {msgQuery.trim() ? `Найдено: ${shownMessages.length}` : ""}
+          </span>
+        </div>
+      )}
+
+      <div className={"messages" + (chatBg ? " messages-bg" : "")} style={messagesStyle}>
         {error && <div className="chat-error">{error}</div>}
         {messages.length === 0 && !error && (
           <div className="messages-empty">
@@ -347,15 +582,33 @@ export default function ChatView({
           </div>
         )}
 
-        {messages.map((m) => {
+        {msgQuery.trim() && shownMessages.length === 0 && messages.length > 0 && (
+          <div className="messages-empty">
+            <p>Ничего не найдено.</p>
+          </div>
+        )}
+
+        {shownMessages.map((m) => {
           const own = m.senderId === uid;
           const isBotMsg = typeof m.senderId === "string" && m.senderId.startsWith("bot:");
           const sender = users?.[m.senderId];
           const canOpen = !own && !isBotMsg && onOpenProfile;
+          const body = msgText(m);
+          const reactions = m.reactions || {};
+          const reactionKeys = Object.keys(reactions).filter(
+            (e) => reactions[e] && Object.keys(reactions[e]).length > 0
+          );
+          const canEdit = own && m.type === "text" && !m.autoReply;
+          const canDelete = own && !isBotMsg;
           return (
             <div
               key={m.id}
-              className={"msg-row" + (own ? " msg-own" : "") + (isBotMsg ? " msg-bot" : "")}
+              className={
+                "msg-row" +
+                (own ? " msg-own" : "") +
+                (isBotMsg ? " msg-bot" : "") +
+                (editing?.id === m.id ? " msg-editing" : "")
+              }
             >
               {!own && (
                 <button
@@ -386,6 +639,16 @@ export default function ChatView({
                   </div>
                 )}
 
+                {m.replyTo && typeof m.replyTo === "object" && m.replyTo.id && (
+                  <div className="msg-reply-quote">
+                    <span className="msg-reply-name">{m.replyTo.name || "Ответ"}</span>
+                    <span className="msg-reply-text">
+                      {m.replyTo.text || "сообщение"}
+                      {m.replyTo.text && m.replyTo.text.length >= 120 ? "…" : ""}
+                    </span>
+                  </div>
+                )}
+
                 {m.type === "gift" && m.gift ? (
                   <div className="gift-bubble">
                     <span className="gift-emoji">{m.gift.emoji || "🎁"}</span>
@@ -393,6 +656,20 @@ export default function ChatView({
                       <span className="gift-title">Подарок «{m.gift.name || "Подарок"}»</span>
                       <span className="gift-price">💎 {m.gift.price || 0} Des</span>
                     </span>
+                  </div>
+                ) : m.type === "image" && m.image ? (
+                  <div className="msg-image-wrap">
+                    <img
+                      className="msg-image"
+                      src={m.image}
+                      alt="Фото"
+                      onClick={() => window.open(m.image, "_blank", "noopener")}
+                    />
+                    {body && (
+                      <div className="msg-bubble msg-image-caption" style={{ fontSize: fontPx + "px" }}>
+                        {body}
+                      </div>
+                    )}
                   </div>
                 ) : m.type === "sticker" && m.sticker ? (
                   <div className="sticker-bubble sticker-plain">
@@ -405,16 +682,86 @@ export default function ChatView({
                   </div>
                 ) : (
                   <div className="msg-bubble" style={{ fontSize: fontPx + "px" }}>
-                    {(m.text || "").split("\n").map((line, i, arr) => (
-                      <span key={i}>
-                        {line}
-                        {i < arr.length - 1 && <br />}
-                      </span>
+                    {body ? (
+                      body.split("\n").map((line, i, arr) => (
+                        <span key={i}>
+                          {line}
+                          {i < arr.length - 1 && <br />}
+                        </span>
+                      ))
+                    ) : m.textEnc ? (
+                      <span className="msg-locked">🔒 …</span>
+                    ) : null}
+                  </div>
+                )}
+
+                {reactionKeys.length > 0 && (
+                  <div className="msg-reactions">
+                    {reactionKeys.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        className={
+                          "msg-reaction-chip" + (reactions[e]?.[uid] ? " msg-reaction-mine" : "")
+                        }
+                        onClick={() => toggleReaction(m, e)}
+                        title="Нажми, чтобы поставить или убрать"
+                      >
+                        {e} {Object.keys(reactions[e] || {}).length}
+                      </button>
                     ))}
                   </div>
                 )}
 
-                <div className="msg-time">{formatTime(m.createdAt)}</div>
+                <div className="msg-meta">
+                  <span className="msg-time">
+                    {formatTime(m.createdAt)}
+                    {m.edited ? " · изм." : ""}
+                  </span>
+                  <span className="msg-actions">
+                    {REACTIONS.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        className="msg-action-btn"
+                        title={`Реакция ${e}`}
+                        onClick={() => toggleReaction(m, e)}
+                      >
+                        {e}
+                      </button>
+                    ))}
+                    {canPost && (
+                      <button
+                        type="button"
+                        className="msg-action-btn"
+                        title="Ответить"
+                        onClick={() => startReply(m)}
+                      >
+                        ↩
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="msg-action-btn"
+                        title="Изменить"
+                        onClick={() => startEdit(m)}
+                      >
+                        ✎
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="msg-action-btn"
+                        title="Удалить"
+                        onClick={() => deleteMessage(m)}
+                      >
+                        🗑
+                      </button>
+                    )}
+                  </span>
+                </div>
               </div>
             </div>
           );
@@ -422,253 +769,46 @@ export default function ChatView({
         <div ref={endRef} />
       </div>
 
-      {panelOpen && (
-        <div className="sticker-panel sticker-panel-new">
-          <div className="sp-head">
-            <button
-              type="button"
-              className="sp-head-btn"
-              title="Создать стикер"
-              onClick={() => setPanelTab("maker")}
-            >
-              ＋
-            </button>
-            <button
-              type="button"
-              className={"sp-head-btn" + (panelTab === "stickers" ? " sp-head-active" : "")}
-              title="Мои стикеры"
-              onClick={() => setPanelTab("stickers")}
-            >
-              ▭
-            </button>
-            <button
-              type="button"
-              className={"sp-head-btn" + (panelTab === "emoji" ? " sp-head-active" : "")}
-              title="Эмодзи"
-              onClick={() => setPanelTab("emoji")}
-            >
-              ◷
-            </button>
-            <div className="sp-quick">
-              {myStickers.slice(0, 5).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="sp-quick-item"
-                  onClick={() => sendSticker(s)}
-                >
-                  {s.photo ? <img src={s.photo} alt="" /> : s.emoji}
-                </button>
-              ))}
-            </div>
+      {(replyTo || editing) && (
+        <div className="reply-bar">
+          <div className="reply-bar-info">
+            <span className="reply-bar-title">
+              {editing ? "Изменение сообщения" : `Ответ: ${replyTo?.senderName || "Пользователь"}`}
+            </span>
+            <span className="reply-bar-text">
+              {editing ? msgText(editing) : msgText(replyTo)}
+            </span>
           </div>
-
-          <div className="sp-search-row">
-            <div className="sp-search">
-              <span>⌕</span>
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Поиск"
-              />
-              <span className="sp-search-ico">♡</span>
-              <span className="sp-search-ico">👍</span>
-              <span className="sp-search-ico">😀</span>
-            </div>
-            <button
-              type="button"
-              className="sp-close"
-              onClick={() => setPanelOpen(false)}
-              aria-label="Закрыть"
-            >
-              ✕
-            </button>
-          </div>
-
-          {panelTab === "stickers" && (
-            <div className="sp-body">
-              <div className="sp-title">Популярные стикеры</div>
-              <div className="sp-emoji-row">
-                {QUICK_EMOJI.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    className="sp-emoji-btn"
-                    onClick={() =>
-                      sendPayload({
-                        type: "sticker",
-                        text: "",
-                        sticker: { emoji: e, label: "", photo: "" },
-                      })
-                    }
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-              <div className="sp-title">Мои стикеры</div>
-              {visibleStickers.length === 0 && (
-                <div className="panel-empty">
-                  {myStickers.length === 0
-                    ? "Стикеров пока нет. Нажми «＋», загрузи фото с телефона и сохрани стикер."
-                    : "Ничего не найдено."}
-                </div>
-              )}
-              <div className="sp-grid">
-                {visibleStickers.map((s) => (
-                  <div key={s.id} className="sticker-cell">
-                    <button
-                      type="button"
-                      className="sticker-btn sp-cell"
-                      onClick={() => sendSticker(s)}
-                      title="Отправить стикер"
-                    >
-                      {s.photo ? (
-                        <img className="sticker-photo" src={s.photo} alt="" />
-                      ) : (
-                        <span className="sticker-emoji">{s.emoji}</span>
-                      )}
-                      {s.label && <span className="sticker-label">{s.label}</span>}
-                    </button>
-                    <button
-                      type="button"
-                      className="sticker-del"
-                      onClick={() => deleteSticker(s.id)}
-                      title="Удалить стикер"
-                      aria-label="Удалить стикер"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {panelTab === "emoji" && (
-            <div className="sp-body">
-              <div className="sp-title">Эмодзи</div>
-              <div className="emoji-grid">
-                {EMOJIS.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    className="emoji-btn"
-                    onClick={() =>
-                      sendPayload({
-                        type: "sticker",
-                        text: "",
-                        sticker: { emoji: e, label: "", photo: "" },
-                      })
-                    }
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {panelTab === "maker" && (
-            <div className="sp-body">
-              <div className="sp-title">Новый стикер</div>
-              <div className="maker">
-                <div className="maker-preview-wrap">
-                  <div className="maker-preview">
-                    {draft.photo ? (
-                      <img className="sticker-photo" src={draft.photo} alt="" />
-                    ) : (
-                      <span className="sticker-emoji">{draft.emoji || "😀"}</span>
-                    )}
-                    {draft.label && <span className="sticker-label">{draft.label}</span>}
-                  </div>
-                </div>
-                <div className="maker-form">
-                  <label className="btn-primary btn-small btn-file">
-                    {photoBusy ? "Загружаем…" : "📷 Фото с телефона"}
-                    <input type="file" accept="image/*" onChange={onStickerPhoto} disabled={photoBusy} hidden />
-                  </label>
-                  {draft.photo && (
-                    <button
-                      type="button"
-                      className="btn-ghost btn-small"
-                      onClick={() => setDraft({ ...draft, photo: "" })}
-                    >
-                      Убрать фото
-                    </button>
-                  )}
-                  <label className="field">
-                    <span>Эмодзи или символы</span>
-                    <input
-                      type="text"
-                      value={draft.emoji}
-                      maxLength={8}
-                      placeholder="😀"
-                      onChange={(e) => setDraft({ ...draft, emoji: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Подпись (необязательно)</span>
-                    <input
-                      type="text"
-                      value={draft.label}
-                      maxLength={24}
-                      placeholder="Например: Топ!"
-                      onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-                    />
-                  </label>
-                  <div className="maker-actions">
-                    <button type="button" className="btn-primary" onClick={saveSticker}>
-                      Сохранить стикер
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      onClick={() => setPanelTab("stickers")}
-                    >
-                      Отмена
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="sp-tabs">
-            <div className="sp-tabs-pill">
-              <button
-                type="button"
-                className={"sp-tab" + (panelTab === "stickers" ? " sp-tab-active" : "")}
-                onClick={() => setPanelTab("stickers")}
-              >
-                Стикеры
-              </button>
-              <button
-                type="button"
-                className={"sp-tab" + (panelTab === "emoji" ? " sp-tab-active" : "")}
-                onClick={() => setPanelTab("emoji")}
-              >
-                Эмодзи
-              </button>
-              <button
-                type="button"
-                className={"sp-tab" + (panelTab === "maker" ? " sp-tab-active" : "")}
-                onClick={() => setPanelTab("maker")}
-              >
-                GIF
-              </button>
-            </div>
-            <button
-              type="button"
-              className="sp-gear"
-              title="Создать стикер"
-              onClick={() => setPanelTab("maker")}
-            >
-              ⚙
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn-icon"
+            onClick={cancelComposerMode}
+            aria-label="Отменить"
+            title="Отменить"
+          >
+            ✕
+          </button>
         </div>
+      )}
+
+      {panelOpen && (
+        <StickerPanel
+          panelTab={panelTab}
+          setPanelTab={setPanelTab}
+          search={search}
+          setSearch={setSearch}
+          myStickers={myStickers}
+          visibleStickers={visibleStickers}
+          sendSticker={sendSticker}
+          sendPayload={sendPayload}
+          onStickerPhoto={onStickerPhoto}
+          photoBusy={photoBusy}
+          draft={draft}
+          setDraft={setDraft}
+          saveSticker={saveSticker}
+          deleteSticker={deleteSticker}
+          setPanelOpen={setPanelOpen}
+        />
       )}
 
       {canPost ? (
@@ -700,7 +840,13 @@ export default function ChatView({
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
               placeholder={
-                chat.type === "bot" ? "Напиши боту…" : "Сообщение"
+                editing
+                  ? "Изменить сообщение…"
+                  : replyTo
+                    ? "Ответить…"
+                    : chat.type === "bot"
+                      ? "Напиши боту…"
+                      : "Сообщение"
               }
             />
             <button
@@ -720,13 +866,24 @@ export default function ChatView({
                 <circle cx="15" cy="10" r="1.2" fill="currentColor" />
               </svg>
             </button>
+            <button
+              type="button"
+              className="composer-inner-btn"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={photoBusy}
+              title="Отправить фото"
+              aria-label="Отправить фото"
+            >
+              {photoBusy ? "…" : "📷"}
+            </button>
+            <input ref={photoInputRef} type="file" accept="image/*" hidden onChange={onChatPhoto} />
           </div>
-          {hasText ? (
+          {hasText || editing ? (
             <button
               type="submit"
               className="composer-round composer-send"
-              disabled={sending}
-              aria-label="Отправить"
+              disabled={sending || !hasText}
+              aria-label={editing ? "Сохранить" : "Отправить"}
             >
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                 <path d="M3 11.5L21 3l-8.5 18-2.6-7.4L3 11.5z" fill="currentColor" />
