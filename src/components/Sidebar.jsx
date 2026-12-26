@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import AvatarContent from "./AvatarContent";
 import {
   chatDisplay,
   chatTypeIcon,
@@ -56,7 +57,7 @@ export default function Sidebar({
       <div className="sidebar-head">
         <button type="button" className="me me-btn" onClick={onProfile} title="Открыть профиль">
           <span className={"avatar avatar-lg " + frameClass(profile.frame)}>
-            {profile.avatar || "🙂"}
+            <AvatarContent value={profile.avatar} />
           </span>
           <div className="me-info">
             <div className="me-brand">Desatka</div>
@@ -143,7 +144,7 @@ export default function Sidebar({
               onClick={() => onSelect(chat.id)}
             >
               <span className={"avatar avatar-md " + (chat.type === "direct" ? frameClass(d.peer?.frame) : "")}>
-                {d.avatar}
+                <AvatarContent value={d.avatar} fallback="💬" />
               </span>
               <span className="chat-item-body">
                 <span className="chat-item-top">

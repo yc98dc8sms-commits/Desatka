@@ -3,11 +3,13 @@ import { ref, onValue, update, runTransaction } from "firebase/database";
 import qrcode from "qrcode-generator";
 import { db } from "../firebase";
 import { compressImage } from "../lib/security";
+import AvatarContent from "./AvatarContent";
 import {
   AVATARS,
   AVATAR_FRAMES,
   desBalance,
   frameClass,
+  isImageAvatar,
   isPremium,
 } from "../lib/constants";
 import {
@@ -90,6 +92,7 @@ export default function ProfileView({
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState({ name: "", bio: "", birthday: "", link: "", avatar: "🙂", frame: "none", banner: "" });
   const [bannerBusy, setBannerBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const timerRef = useRef(null);
@@ -260,6 +263,27 @@ export default function ProfileView({
     }
   }
 
+  async function onAvatarFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    setOk("");
+    if (!file.type.startsWith("image/")) {
+      setError("Выбери фото для аватарки.");
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const dataUrl = await compressImage(file, 512, 0.75);
+      setForm((f) => ({ ...f, avatar: dataUrl }));
+    } catch (err) {
+      setError("Не удалось загрузить аватар: " + (err.message || "ошибка"));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   async function onBannerFile(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
@@ -349,7 +373,7 @@ export default function ProfileView({
           />
         )}
         <span className={"avatar avatar-xl " + frameClass(target.frame)}>
-          {target.avatar || "🙂"}
+          <AvatarContent value={target.avatar} />
         </span>
         <div className="profile-name-row">
           <span className={"profile-name" + (premium ? " name-premium" : "")}>
@@ -483,6 +507,21 @@ export default function ProfileView({
                 </button>
               ))}
             </div>
+            <div className="settings-actions">
+              <label className="btn-primary btn-small btn-file">
+                {avatarBusy ? "Загружаем…" : "📷 Фото с телефона"}
+                <input type="file" accept="image/*" onChange={onAvatarFile} disabled={avatarBusy} hidden />
+              </label>
+              {isImageAvatar(form.avatar) && (
+                <button
+                  type="button"
+                  className="btn-ghost btn-small"
+                  onClick={() => setForm({ ...form, avatar: AVATARS[0] })}
+                >
+                  Убрать фото
+                </button>
+              )}
+            </div>
           </div>
           <div className="field">
             <span>Рамка аватара</span>
@@ -494,7 +533,7 @@ export default function ProfileView({
                   className={"frame-btn" + (form.frame === f.id ? " frame-btn-active" : "")}
                   onClick={() => setForm({ ...form, frame: f.id })}
                 >
-                  <span className="avatar avatar-sm " + frameClass(f.id)}>{form.avatar}</span>
+                  <span className={"avatar avatar-sm " + frameClass(f.id)}>{form.avatar}</span>
                   {f.name}
                 </button>
               ))}
