@@ -2,18 +2,16 @@
   "rules": {
     ".read": false,
     ".write": false,
-
     "config": {
       "admin": {
         ".read": "auth != null",
         ".write": "auth != null && !data.exists() && newData.isString() && newData.val() === auth.uid"
       }
     },
-
     "users": {
       ".read": "auth != null",
       "$uid": {
-        ".write": "auth != null && (root.child('config/admin').val() === auth.uid || (auth.uid === $uid && newData.child('premium').val() === data.child('premium').val() && newData.child('banned').val() === data.child('banned').val() && (data.exists() ? (data.child('des').exists() ? (newData.child('des').val() === data.child('des').val() || newData.child('des').val() < data.child('des').val()) : newData.child('des').val() === 500) : newData.child('des').val() === 500)))",
+        ".write": "auth != null && (root.child('config/admin').val() === auth.uid || (auth.uid === $uid && newData.child('premium').val() === data.child('premium').val() && newData.child('banned').val() === data.child('banned').val() && (data.exists() ? (data.child('des').exists() ? (newData.child('des').val() === data.child('des').val() || newData.child('des').val() < data.child('des').val() || newData.child('des').val() === data.child('des').val() + root.child('marketCredits/' + $uid + '/' + auth.uid + '/amount').val()) : newData.child('des').val() === 500) : newData.child('des').val() === 500)))",
         ".validate": "newData.hasChildren(['name', 'email'])",
         "des": {
           ".validate": "newData.isNumber()",
@@ -21,7 +19,6 @@
         }
       }
     },
-
     "referrals": {
       "$ref": {
         ".read": "auth != null && auth.uid === $ref",
@@ -32,7 +29,6 @@
         }
       }
     },
-
     "gifts": {
       "$uid": {
         ".read": "auth != null",
@@ -42,49 +38,42 @@
         }
       }
     },
-
     "counters": {
       "serial": {
         ".read": "auth != null",
         ".write": "auth != null && (!data.exists() || newData.val() === data.val() + 1)"
       }
     },
-
     "shops": {
       "$uid": {
         ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true && (root.child('users/' + auth.uid + '/phoneVerified').val() === true || !newData.exists())"
       }
     },
-
     "calls": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid"
       }
     },
-
     "scheduled": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true"
       }
     },
-
     "settings": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true"
       }
     },
-
     "private": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true"
       }
     },
-
     "sessions": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
@@ -94,7 +83,6 @@
         }
       }
     },
-
     "chats": {
       "$chatId": {
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
@@ -102,7 +90,6 @@
         ".validate": "newData.hasChildren(['type', 'members', 'createdAt'])"
       }
     },
-
     "userChats": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
@@ -111,7 +98,6 @@
         }
       }
     },
-
     "messages": {
       "$chatId": {
         ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
@@ -122,7 +108,6 @@
         }
       }
     },
-
     "stickers": {
       "$uid": {
         ".read": "auth != null",
@@ -132,12 +117,28 @@
         }
       }
     },
-
     "bots": {
       "$botId": {
         ".read": "auth != null",
         ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid)",
         ".validate": "newData.hasChildren(['name', 'owner'])"
+      }
+    },
+    "market": {
+      "$lid": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && ((!data.exists() && newData.exists() && newData.child('seller').val() === auth.uid) || (data.exists() && (data.child('seller').val() === auth.uid || (!data.child('buyer').exists() && newData.exists() && newData.child('buyer').val() === auth.uid && newData.child('seller').val() === data.child('seller').val() && newData.child('price').val() === data.child('price').val() && newData.child('gift').val() === data.child('gift').val()))))",
+        ".validate": "!newData.exists() || newData.hasChildren(['seller', 'price', 'gift', 'at'])"
+      }
+    },
+    "marketCredits": {
+      "$seller": {
+        ".read": "auth != null && auth.uid === $seller",
+        "$buyer": {
+          ".read": "auth != null && (auth.uid === $seller || auth.uid === $buyer)",
+          ".write": "auth != null && ((auth.uid === $seller && !newData.exists()) || (auth.uid === $buyer && auth.uid !== $seller && newData.exists() && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && root.child('market/' + newData.child('listingId').val()).exists() && root.child('market/' + newData.child('listingId').val() + '/buyer').val() === $buyer && root.child('market/' + newData.child('listingId').val() + '/seller').val() === $seller && root.child('market/' + newData.child('listingId').val() + '/price').val() === newData.child('amount').val()))",
+          ".validate": "!newData.exists() || newData.hasChildren(['amount', 'listingId', 'at'])"
+        }
       }
     }
   }

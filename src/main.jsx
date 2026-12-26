@@ -5,5 +5,6 @@ import "./styles.css";
 import "./liquid.css";
 import "./screens.css";
 import "./theme.css";
+import "./mono.css";
 
 createRoot(document.getElementById("root")).render(<App />);

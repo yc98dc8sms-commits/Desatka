@@ -69,14 +69,8 @@ export function findMelody(id) {
 
 /** Темы оформления. mode: dark (белое на чёрном) или light (чёрное на белом). */
 export const THEMES = [
-  { id: "dark", name: "Белый на чёрном", mode: "dark", accent: "#3b82f6", accent2: "#22d3ee", bg: "#000000", bg2: "#0c0c10" },
-  { id: "light", name: "Чёрный на белом", mode: "light", accent: "#111111", accent2: "#444444", bg: "#ffffff", bg2: "#f1f1f4" },
-  { id: "violet", name: "Фиолет", accent: "#7c5cff", accent2: "#22d3ee", bg: "#07070f", bg2: "#0d0d1c" },
-  { id: "ocean", name: "Океан", accent: "#0ea5e9", accent2: "#38bdf8", bg: "#04121f", bg2: "#071e33" },
-  { id: "sunset", name: "Закат", accent: "#ff5c9a", accent2: "#ffb35c", bg: "#120710", bg2: "#241020" },
-  { id: "emerald", name: "Изумруд", accent: "#10b981", accent2: "#a3e635", bg: "#04120d", bg2: "#092018" },
-  { id: "gold", name: "Золото", accent: "#f59e0b", accent2: "#fde68a", bg: "#120d04", bg2: "#221a0a" },
-  { id: "midnight", name: "Полночь", accent: "#475569", accent2: "#94a3b8", bg: "#05070d", bg2: "#0b1220" },
+  { id: "dark", name: "Белый на чёрном", mode: "dark", accent: "#ffffff", accent2: "#a1a1aa", bg: "#000000", bg2: "#0c0c0c" },
+  { id: "light", name: "Чёрный на белом", mode: "light", accent: "#111111", accent2: "#555555", bg: "#ffffff", bg2: "#f2f2f2" },
 ];
 
 export function findTheme(id) {
@@ -178,4 +172,9 @@ export function previewText(msg, chat) {
   const short = text.length > 42 ? text.slice(0, 42) + "…" : text;
   if (chat?.type === "channel" || chat?.type === "bot") return short || "…";
   return `${msg.senderName || "Кто-то"}: ${short}`;
+}
+
+/** Аватар-фото хранится как ссылка или сжатый data URL. */
+export function isImageAvatar(v) {
+  return typeof v === "string" && (v.startsWith("data:image/") || /^https?:\/\//i.test(v));
 }
