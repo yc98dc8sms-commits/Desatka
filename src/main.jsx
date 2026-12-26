@@ -6,5 +6,6 @@ import "./liquid.css";
 import "./screens.css";
 import "./theme.css";
 import "./mono.css";
+import "./chat-features.css";
 
 createRoot(document.getElementById("root")).render(<App />);
