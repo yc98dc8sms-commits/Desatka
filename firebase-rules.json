@@ -101,10 +101,19 @@
     "messages": {
       "$chatId": {
         ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
-        ".indexOn": ["createdAt"],
+        ".indexOn": [
+          "createdAt"
+        ],
         "$msgId": {
           ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists() && (!data.exists() || data.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() === 'owner') && (root.child('chats/' + $chatId + '/type').val() !== 'channel' || root.child('chats/' + $chatId + '/members/' + auth.uid + '/role').val() !== 'member') && (data.exists() || newData.child('createdAt').exists()) && (newData.child('senderId').val() === auth.uid || root.child('chats/' + $chatId + '/type').val() === 'bot' || (newData.child('autoReply').val() === true && newData.child('senderId').exists() && root.child('chats/' + $chatId + '/type').val() === 'direct' && root.child('shops/' + newData.child('senderId').val() + '/autoReply').exists()))",
-          ".validate": "newData.hasChildren(['senderId', 'type', 'createdAt'])"
+          ".validate": "newData.hasChildren(['senderId', 'type', 'createdAt'])",
+          "reactions": {
+            "$emoji": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()"
+              }
+            }
+          }
         }
       }
     },
