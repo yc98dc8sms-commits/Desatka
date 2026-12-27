@@ -12,17 +12,17 @@ import {
 import { db } from "../firebase";
 import { compressImage } from "../lib/security";
 import { decryptText, encryptText } from "../lib/crypto";
+import useCall from "../lib/useCall";
 import {
   chatDisplay,
   chatTypeLabel,
-  formatTime,
   isPremium,
   memberCount,
 } from "../lib/constants";
 import AvatarContent from "./AvatarContent";
 import StickerPanel from "./StickerPanel";
-
-const REACTIONS = ["❤️", "🔥", "👍", "😂"];
+import MessageList from "./MessageList";
+import CallOverlay from "./CallOverlay";
 
 export default function ChatView({
   chat,
@@ -66,6 +66,14 @@ export default function ChatView({
   const myRole = chat.members?.[uid]?.role || "member";
   const canPost = chat.type !== "channel" || myRole === "owner" || myRole === "admin";
   const peerPremium = chat.type === "direct" && isPremium(d.peer);
+
+  const call = useCall({
+    chatId: chat.id,
+    uid,
+    name: profile.name,
+    canCall: chat.type === "direct",
+    peerName: d.title,
+  });
 
   const myStickers = useMemo(
     () =>
@@ -170,6 +178,7 @@ export default function ChatView({
           arr.push({ id: c.key, ...c.val() });
         });
         setMessages(arr);
+        // Расшифровка зашифрованных сообщений.
         arr.forEach((m) => {
           if (!m.textEnc || m.text) return;
           if (cacheRef.current.has(m.id)) return;
@@ -512,6 +521,30 @@ export default function ChatView({
           </span>
         </button>
         <div className="chat-head-actions">
+          {chat.type === "direct" && (
+            <>
+              <button
+                type="button"
+                className="btn-icon chat-head-btn"
+                title="Аудиозвонок"
+                aria-label="Аудиозвонок"
+                disabled={!!call.call || !!call.incoming}
+                onClick={() => call.startCall("audio")}
+              >
+                📞
+              </button>
+              <button
+                type="button"
+                className="btn-icon chat-head-btn"
+                title="Видеозвонок"
+                aria-label="Видеозвонок"
+                disabled={!!call.call || !!call.incoming}
+                onClick={() => call.startCall("video")}
+              >
+                🎥
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="btn-icon chat-head-btn"
@@ -546,7 +579,13 @@ export default function ChatView({
               ✕
             </button>
           )}
-          <input ref={bgInputRef} type="file" accept="image/*" hidden onChange={onChatBg} />
+          <input
+            ref={bgInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={onChatBg}
+          />
         </div>
       </header>
 
@@ -565,209 +604,29 @@ export default function ChatView({
         </div>
       )}
 
-      <div className={"messages" + (chatBg ? " messages-bg" : "")} style={messagesStyle}>
-        {error && <div className="chat-error">{error}</div>}
-        {messages.length === 0 && !error && (
-          <div className="messages-empty">
-            <span className="messages-empty-icon">
-              <AvatarContent value={d.avatar} fallback="💬" />
-            </span>
-            <p>
-              {chat.type === "channel"
-                ? "В канале пока нет публикаций."
-                : chat.type === "bot"
-                  ? "Напиши боту сообщение или команду, например /start."
-                  : "Начни переписку — напиши первое сообщение."}
-            </p>
-          </div>
-        )}
-
-        {msgQuery.trim() && shownMessages.length === 0 && messages.length > 0 && (
-          <div className="messages-empty">
-            <p>Ничего не найдено.</p>
-          </div>
-        )}
-
-        {shownMessages.map((m) => {
-          const own = m.senderId === uid;
-          const isBotMsg = typeof m.senderId === "string" && m.senderId.startsWith("bot:");
-          const sender = users?.[m.senderId];
-          const canOpen = !own && !isBotMsg && onOpenProfile;
-          const body = msgText(m);
-          const reactions = m.reactions || {};
-          const reactionKeys = Object.keys(reactions).filter(
-            (e) => reactions[e] && Object.keys(reactions[e]).length > 0
-          );
-          const canEdit = own && m.type === "text" && !m.autoReply;
-          const canDelete = own && !isBotMsg;
-          return (
-            <div
-              key={m.id}
-              className={
-                "msg-row" +
-                (own ? " msg-own" : "") +
-                (isBotMsg ? " msg-bot" : "") +
-                (editing?.id === m.id ? " msg-editing" : "")
-              }
-            >
-              {!own && (
-                <button
-                  type="button"
-                  className="msg-avatar-btn"
-                  onClick={() => canOpen && openPeerProfile(m.senderId)}
-                  disabled={!canOpen}
-                  aria-label="Открыть профиль"
-                >
-                  <span className="avatar avatar-sm msg-avatar">
-                    <AvatarContent value={m.senderAvatar || sender?.avatar} />
-                  </span>
-                </button>
-              )}
-              <div className="msg-col">
-                {!own && (
-                  <div className="msg-author">
-                    <button
-                      type="button"
-                      className="msg-author-btn"
-                      onClick={() => canOpen && openPeerProfile(m.senderId)}
-                      disabled={!canOpen}
-                    >
-                      {m.senderName || "Пользователь"}
-                    </button>
-                    {isBotMsg && <span className="bot-tag">бот</span>}
-                    {m.autoReply && <span className="bot-tag">автоответ</span>}
-                  </div>
-                )}
-
-                {m.replyTo && typeof m.replyTo === "object" && m.replyTo.id && (
-                  <div className="msg-reply-quote">
-                    <span className="msg-reply-name">{m.replyTo.name || "Ответ"}</span>
-                    <span className="msg-reply-text">
-                      {m.replyTo.text || "сообщение"}
-                      {m.replyTo.text && m.replyTo.text.length >= 120 ? "…" : ""}
-                    </span>
-                  </div>
-                )}
-
-                {m.type === "gift" && m.gift ? (
-                  <div className="gift-bubble">
-                    <span className="gift-emoji">{m.gift.emoji || "🎁"}</span>
-                    <span className="gift-info">
-                      <span className="gift-title">Подарок «{m.gift.name || "Подарок"}»</span>
-                      <span className="gift-price">💎 {m.gift.price || 0} Des</span>
-                    </span>
-                  </div>
-                ) : m.type === "image" && m.image ? (
-                  <div className="msg-image-wrap">
-                    <img
-                      className="msg-image"
-                      src={m.image}
-                      alt="Фото"
-                      onClick={() => window.open(m.image, "_blank", "noopener")}
-                    />
-                    {body && (
-                      <div className="msg-bubble msg-image-caption" style={{ fontSize: fontPx + "px" }}>
-                        {body}
-                      </div>
-                    )}
-                  </div>
-                ) : m.type === "sticker" && m.sticker ? (
-                  <div className="sticker-bubble sticker-plain">
-                    {m.sticker.photo ? (
-                      <img className="sticker-photo" src={m.sticker.photo} alt="Стикер" />
-                    ) : (
-                      <span className="sticker-emoji">{m.sticker.emoji}</span>
-                    )}
-                    {m.sticker.label && <span className="sticker-label">{m.sticker.label}</span>}
-                  </div>
-                ) : (
-                  <div className="msg-bubble" style={{ fontSize: fontPx + "px" }}>
-                    {body ? (
-                      body.split("\n").map((line, i, arr) => (
-                        <span key={i}>
-                          {line}
-                          {i < arr.length - 1 && <br />}
-                        </span>
-                      ))
-                    ) : m.textEnc ? (
-                      <span className="msg-locked">🔒 …</span>
-                    ) : null}
-                  </div>
-                )}
-
-                {reactionKeys.length > 0 && (
-                  <div className="msg-reactions">
-                    {reactionKeys.map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        className={
-                          "msg-reaction-chip" + (reactions[e]?.[uid] ? " msg-reaction-mine" : "")
-                        }
-                        onClick={() => toggleReaction(m, e)}
-                        title="Нажми, чтобы поставить или убрать"
-                      >
-                        {e} {Object.keys(reactions[e] || {}).length}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="msg-meta">
-                  <span className="msg-time">
-                    {formatTime(m.createdAt)}
-                    {m.edited ? " · изм." : ""}
-                  </span>
-                  <span className="msg-actions">
-                    {REACTIONS.map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        className="msg-action-btn"
-                        title={`Реакция ${e}`}
-                        onClick={() => toggleReaction(m, e)}
-                      >
-                        {e}
-                      </button>
-                    ))}
-                    {canPost && (
-                      <button
-                        type="button"
-                        className="msg-action-btn"
-                        title="Ответить"
-                        onClick={() => startReply(m)}
-                      >
-                        ↩
-                      </button>
-                    )}
-                    {canEdit && (
-                      <button
-                        type="button"
-                        className="msg-action-btn"
-                        title="Изменить"
-                        onClick={() => startEdit(m)}
-                      >
-                        ✎
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        className="msg-action-btn"
-                        title="Удалить"
-                        onClick={() => deleteMessage(m)}
-                      >
-                        🗑
-                      </button>
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        <div ref={endRef} />
-      </div>
+      <MessageList
+        messages={messages}
+        shownMessages={shownMessages}
+        msgQuery={msgQuery}
+        error={error || call.error}
+        chatType={chat.type}
+        avatar={d.avatar}
+        messagesStyle={messagesStyle}
+        chatBg={chatBg}
+        uid={uid}
+        users={users}
+        onOpenProfile={onOpenProfile}
+        openPeerProfile={openPeerProfile}
+        editing={editing}
+        msgText={msgText}
+        toggleReaction={toggleReaction}
+        startReply={startReply}
+        startEdit={startEdit}
+        deleteMessage={deleteMessage}
+        canPost={canPost}
+        fontPx={fontPx}
+        endRef={endRef}
+      />
 
       {(replyTo || editing) && (
         <div className="reply-bar">
@@ -876,7 +735,13 @@ export default function ChatView({
             >
               {photoBusy ? "…" : "📷"}
             </button>
-            <input ref={photoInputRef} type="file" accept="image/*" hidden onChange={onChatPhoto} />
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={onChatPhoto}
+            />
           </div>
           {hasText || editing ? (
             <button
@@ -912,6 +777,19 @@ export default function ChatView({
           В этом канале публикуют только владелец и администраторы.
         </div>
       )}
+
+      <CallOverlay
+        call={call.call}
+        incoming={call.incoming}
+        onAccept={call.acceptCall}
+        onDecline={call.hangUp}
+        onHangUp={call.hangUp}
+        onToggleMute={call.toggleMute}
+        onToggleCamera={call.toggleCamera}
+        localVideoRef={call.localVideoRef}
+        remoteVideoRef={call.remoteVideoRef}
+        peerAvatar={d.avatar}
+      />
     </section>
   );
 }
