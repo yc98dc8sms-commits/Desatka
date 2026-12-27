@@ -56,6 +56,12 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "rtc": {
+      "$chatId": {
+        ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
+        ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()"
+      }
+    },
     "scheduled": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
