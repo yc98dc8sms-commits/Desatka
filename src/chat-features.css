@@ -69,3 +69,66 @@
 .gift-bubble { animation: giftPop 0.45s ease-out; }
 .composer-inner-btn:disabled { opacity: 0.5; }
 .chat-last-lock { opacity: 0.7; }
+
+/* Реакции скрыты: набор открывается двойным тапом по сообщению. */
+.messages { touch-action: manipulation; }
+.msg-reaction-picker {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: 6px; padding: 4px 6px; border-radius: 999px;
+  border: 1px solid var(--mono-line, rgba(255,255,255,0.2));
+  background: var(--mono-soft, rgba(128,128,128,0.18));
+  animation: reactionPop 0.15s ease-out;
+}
+.msg-picker-btn {
+  border: 0; background: transparent; color: inherit; cursor: pointer;
+  font-size: 18px; line-height: 1; padding: 5px 6px; border-radius: 999px;
+}
+.msg-picker-btn:hover { background: rgba(128,128,128,0.25); }
+.msg-picker-btn.msg-reaction-mine { border: 1px solid currentColor; font-weight: 700; }
+@keyframes reactionPop { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Звонки: аудио и видео. */
+.chat-view { position: relative; }
+.call-overlay {
+  position: absolute; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.94); color: #fff; padding: 18px;
+}
+.call-card {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  text-align: center; max-width: 360px; width: 100%;
+}
+.call-name { font-size: 20px; font-weight: 600; }
+.call-state { font-size: 14px; opacity: 0.78; }
+.call-stage {
+  position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #0a0a0a; border: 1px solid rgba(255,255,255,0.15);
+}
+.call-remote-video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000;
+}
+.call-remote-audio { opacity: 0; pointer-events: none; }
+.call-audio-info {
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.call-state-top {
+  position: absolute; top: 18px; left: 0; right: 0; z-index: 2; text-align: center; font-size: 15px;
+}
+.call-local-video {
+  position: absolute; right: 14px; top: 14px; z-index: 2;
+  width: 108px; height: 148px; object-fit: cover; border-radius: 14px;
+  border: 1px solid rgba(255,255,255,0.35); background: #000; transform: scaleX(-1);
+}
+.call-local-off { opacity: 0.25; }
+.call-buttons { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px; }
+.call-buttons-bottom { position: absolute; bottom: 22px; left: 0; right: 0; z-index: 2; margin-top: 0; }
+.call-btn {
+  width: 54px; height: 54px; border-radius: 50%; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12);
+  color: #fff; font-size: 20px; display: inline-flex; align-items: center; justify-content: center;
+}
+.call-btn:hover { background: rgba(255,255,255,0.22); }
+.call-btn-active { background: #fff; color: #000; }
+.call-btn-end { background: #fff; color: #000; border-color: #fff; }
+.call-btn-accept { background: #fff; color: #000; border-color: #fff; width: 62px; height: 62px; }
