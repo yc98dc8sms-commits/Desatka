@@ -8,11 +8,14 @@ import {
   limitToLast,
   remove,
   update,
+  set,
+  onDisconnect,
 } from "firebase/database";
 import { db } from "../firebase";
 import { compressImage } from "../lib/security";
 import { decryptText, encryptText } from "../lib/crypto";
 import useCall from "../lib/useCall";
+import useRecorder, { readAsDataURL } from "../lib/useRecorder";
 import {
   chatDisplay,
   chatTypeLabel,
@@ -55,11 +58,14 @@ export default function ChatView({
   const [editing, setEditing] = useState(null);
   const [msgSearchOpen, setMsgSearchOpen] = useState(false);
   const [msgQuery, setMsgQuery] = useState("");
+  const [typingNames, setTypingNames] = useState([]);
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const photoInputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const bgInputRef = useRef(null);
+  const typingTimer = useRef(null);
   const cacheRef = useRef(new Map());
 
   const d = chatDisplay(chat, uid, users);
@@ -74,6 +80,7 @@ export default function ChatView({
     canCall: chat.type === "direct",
     peerName: d.title,
   });
+  const rec = useRecorder();
 
   const myStickers = useMemo(
     () =>
@@ -158,6 +165,49 @@ export default function ChatView({
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, peerShop, chat.id, chat.type, uid, d.peerUid]);
+
+  // Индикатор «печатает…» и очистка при выходе из чата.
+  useEffect(() => {
+    const tRef = ref(db, `typing/${chat.id}/${uid}`);
+    try {
+      onDisconnect(tRef).remove();
+    } catch {
+      // ignore
+    }
+    return () => {
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      remove(tRef).catch(() => {});
+    };
+  }, [chat.id, uid]);
+
+  function onTextChange(e) {
+    const v = e.target.value;
+    setText(v);
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    const tRef = ref(db, `typing/${chat.id}/${uid}`);
+    if (v.trim()) {
+      set(tRef, Date.now()).catch(() => {});
+      typingTimer.current = setTimeout(() => remove(tRef).catch(() => {}), 4000);
+    } else {
+      remove(tRef).catch(() => {});
+    }
+  }
+
+  useEffect(() => {
+    const unsub = onValue(
+      ref(db, `typing/${chat.id}`),
+      (s) => {
+        const now = Date.now();
+        const all = s.val() || {};
+        const names = Object.entries(all)
+          .filter(([k, at]) => k !== uid && typeof at === "number" && now - at < 5000)
+          .map(([k]) => users?.[k]?.name || "Кто-то");
+        setTypingNames(names);
+      },
+      () => {}
+    );
+    return unsub;
+  }, [chat.id, uid, users]);
 
   // Сообщения чата в реальном времени.
   useEffect(() => {
@@ -294,6 +344,7 @@ export default function ChatView({
     }
 
     setText("");
+    remove(ref(db, `typing/${chat.id}/${uid}`)).catch(() => {});
     const reply = replyTo
       ? {
           id: replyTo.id,
@@ -394,6 +445,64 @@ export default function ChatView({
       await sendPayload({ type: "image", text: "", image: dataUrl });
     } catch (err) {
       setError("Не удалось загрузить фото: " + (err.message || "ошибка"));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function startRecording() {
+    setError("");
+    await rec.start();
+  }
+
+  async function stopRecording() {
+    const res = await rec.stop();
+    if (!res) return;
+    await sendPayload({
+      type: "audio",
+      text: "",
+      audio: { data: res.dataUrl, dur: res.duration, mime: res.mime },
+    });
+  }
+
+  async function onChatFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    if (file.type.startsWith("image/")) {
+      setPhotoBusy(true);
+      try {
+        const dataUrl = await compressImage(file, 1280, 0.72);
+        setPanelOpen(false);
+        await sendPayload({ type: "image", text: "", image: dataUrl });
+      } catch (err) {
+        setError("Не удалось загрузить фото: " + (err.message || "ошибка"));
+      } finally {
+        setPhotoBusy(false);
+      }
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      setError("Файл больше 1,5 МБ. Выбери файл поменьше.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await readAsDataURL(file);
+      setPanelOpen(false);
+      await sendPayload({
+        type: "file",
+        text: "",
+        file: {
+          name: String(file.name || "файл").slice(0, 80),
+          size: file.size || 0,
+          mime: file.type || "application/octet-stream",
+          data: dataUrl,
+        },
+      });
+    } catch (err) {
+      setError("Не удалось отправить файл: " + (err.message || "ошибка"));
     } finally {
       setPhotoBusy(false);
     }
@@ -513,7 +622,9 @@ export default function ChatView({
             </span>
             <span className="chat-sub">
               {chat.type === "direct"
-                ? "личный чат"
+                ? d.peer?.status?.text
+                  ? `${d.peer.status.emoji || "💬"} ${d.peer.status.text}`
+                  : "личный чат"
                 : chat.type === "bot"
                   ? "бот · отвечает автоматически"
                   : `${chatTypeLabel(chat)} · ${memberCount(chat)} участн.`}
@@ -608,7 +719,7 @@ export default function ChatView({
         messages={messages}
         shownMessages={shownMessages}
         msgQuery={msgQuery}
-        error={error || call.error}
+        error={error || call.error || rec.error}
         chatType={chat.type}
         avatar={d.avatar}
         messagesStyle={messagesStyle}
@@ -627,6 +738,21 @@ export default function ChatView({
         fontPx={fontPx}
         endRef={endRef}
       />
+
+      {(rec.recording || typingNames.length > 0) && (
+        <div className="typing-line">
+          {rec.recording ? (
+            <>
+              ● Запись… {rec.seconds}s{" "}
+              <button type="button" className="link-btn" onClick={rec.cancel}>
+                Отмена
+              </button>
+            </>
+          ) : (
+            `${typingNames.slice(0, 2).join(", ")} печатает…`
+          )}
+        </div>
+      )}
 
       {(replyTo || editing) && (
         <div className="reply-bar">
@@ -696,7 +822,7 @@ export default function ChatView({
               className="composer-input composer-input-glass"
               rows={1}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={onTextChange}
               onKeyDown={onKeyDown}
               placeholder={
                 editing
@@ -742,6 +868,17 @@ export default function ChatView({
               hidden
               onChange={onChatPhoto}
             />
+            <button
+              type="button"
+              className="composer-inner-btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={photoBusy}
+              title="Отправить файл"
+              aria-label="Отправить файл"
+            >
+              📎
+            </button>
+            <input ref={fileInputRef} type="file" hidden onChange={onChatFile} />
           </div>
           {hasText || editing ? (
             <button
@@ -754,16 +891,23 @@ export default function ChatView({
                 <path d="M3 11.5L21 3l-8.5 18-2.6-7.4L3 11.5z" fill="currentColor" />
               </svg>
             </button>
+          ) : rec.recording ? (
+            <button
+              type="button"
+              className="composer-round composer-round-rec"
+              onClick={stopRecording}
+              title="Остановить запись и отправить"
+              aria-label="Остановить запись и отправить"
+            >
+              ■ {rec.seconds}s
+            </button>
           ) : (
             <button
               type="button"
               className="composer-round"
-              onClick={() => {
-                setPanelTab("maker");
-                setPanelOpen(true);
-              }}
-              title="Голосовые сообщения и стикеры"
-              aria-label="Голосовые сообщения и стикеры"
+              onClick={startRecording}
+              title="Записать голосовое сообщение"
+              aria-label="Записать голосовое сообщение"
             >
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                 <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
