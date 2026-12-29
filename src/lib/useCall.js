@@ -2,9 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ref, onValue, push, set, update, remove, get } from "firebase/database";
 import { db } from "../firebase";
 
+// TURN можно подключить через переменные окружения Vite при сборке:
+// VITE_TURN_URL (адреса через запятую), VITE_TURN_USER, VITE_TURN_CREDENTIAL.
+const TURN_URL = import.meta.env.VITE_TURN_URL || "";
+const TURN_USER = import.meta.env.VITE_TURN_USER || "";
+const TURN_CRED = import.meta.env.VITE_TURN_CREDENTIAL || "";
+
 const ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun.cloudflare.com:3478" },
+  ...(TURN_URL
+    ? [
+        {
+          urls: TURN_URL.split(",").map((s) => s.trim()).filter(Boolean),
+          username: TURN_USER,
+          credential: TURN_CRED,
+        },
+      ]
+    : []),
 ];
 
 const RING_TIMEOUT = 45000;
