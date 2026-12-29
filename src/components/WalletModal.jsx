@@ -1,18 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
 import { ref, onValue, push, update, set } from "firebase/database";
+import qrcode from "qrcode-generator";
 import { db } from "../firebase";
 import { desBalance, formatWhen } from "../lib/constants";
+
+function makeQr(text) {
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 5, margin: 2 });
+  } catch {
+    return "";
+  }
+}
 
 const BONUS = 100;
 const DAY_MS = 86400000;
 
 /** Кошелёк Des: ежедневный бонус, переводы и история операций. */
-export default function WalletModal({ profile, users, onClose }) {
+export default function WalletModal({ profile, users, initialTo, onClose }) {
   const uid = profile.uid;
   const balance = desBalance(profile);
   const [history, setHistory] = useState({});
   const [q, setQ] = useState("");
-  const [to, setTo] = useState("");
+  const [to, setTo] = useState(initialTo || "");
+  const [showQr, setShowQr] = useState(false);
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -150,6 +163,8 @@ export default function WalletModal({ profile, users, onClose }) {
   }
 
   const waitH = canBonus ? 0 : Math.ceil((nextAt - Date.now()) / 3600000);
+  const payLink = `${window.location.origin}${window.location.pathname}?pay=${uid}`;
+  const qrSvg = showQr ? makeQr(payLink) : "";
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -235,6 +250,26 @@ export default function WalletModal({ profile, users, onClose }) {
               Перевести
             </button>
           </form>
+
+          <div className="section-label">Перевод по QR-коду или ссылке</div>
+          <p className="settings-hint">
+            Покажи свой QR или отправь ссылку. Получатель откроет кошелёк с твоим именем.
+          </p>
+          <div className="settings-actions">
+            <button type="button" className="btn-ghost btn-small" onClick={() => setShowQr((v) => !v)}>
+              {showQr ? "Скрыть QR" : "▦ Показать мой QR"}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost btn-small"
+              onClick={() => navigator.clipboard?.writeText(payLink).then(() => setOk("Ссылка для перевода скопирована."), () => {})}
+            >
+              Скопировать ссылку
+            </button>
+          </div>
+          {showQr && (
+            <div className="qr-box wallet-qr" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+          )}
 
           <div className="section-label">История операций</div>
           {list.length === 0 && <div className="panel-empty">Операций пока нет.</div>}

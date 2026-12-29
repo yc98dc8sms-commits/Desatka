@@ -8,6 +8,7 @@ const EMOJI = ["😊", "😎", "🔥", "💎", "🎮", "🎧", "💤", "🚀", "
 /** Дополнительные настройки: статус, друзья, тема по расписанию, уведомления. */
 export default function ExtrasModal({ profile, users, onClose }) {
   const uid = profile.uid;
+  const [settings, setSettings] = useState({});
   const [friends, setFriends] = useState({});
   const [requests, setRequests] = useState({});
   const [q, setQ] = useState("");
@@ -16,6 +17,7 @@ export default function ExtrasModal({ profile, users, onClose }) {
   const [darkFrom, setDarkFrom] = useState("22:00");
   const [darkTo, setDarkTo] = useState("07:00");
   const [autoTheme, setAutoTheme] = useState(false);
+  const [disappear, setDisappear] = useState(0);
   const [notifyState, setNotifyState] = useState(() =>
     typeof Notification !== "undefined" ? Notification.permission : "unsupported"
   );
@@ -24,16 +26,14 @@ export default function ExtrasModal({ profile, users, onClose }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const u1 = onValue(
-      ref(db, `settings/${uid}`),
-      (s) => {
-        const v = s.val() || {};
-        setAutoTheme(!!v.autoTheme);
-        if (v.darkFrom) setDarkFrom(v.darkFrom);
-        if (v.darkTo) setDarkTo(v.darkTo);
-      },
-      () => {}
-    );
+    const u1 = onValue(ref(db, `settings/${uid}`), (s) => {
+      const v = s.val() || {};
+      setSettings(v);
+      setAutoTheme(!!v.autoTheme);
+      if (v.darkFrom) setDarkFrom(v.darkFrom);
+      if (v.darkTo) setDarkTo(v.darkTo);
+      setDisappear(Number(v.disappear) || 0);
+    }, () => {});
     const u2 = onValue(ref(db, `friends/${uid}`), (s) => setFriends(s.val() || {}), () => {});
     const u3 = onValue(ref(db, `friendReq/${uid}`), (s) => setRequests(s.val() || {}), () => {});
     return () => {
@@ -91,6 +91,13 @@ export default function ExtrasModal({ profile, users, onClose }) {
     );
   }
 
+  function saveDisappear() {
+    act(
+      () => update(ref(db, `settings/${uid}`), { disappear: Number(disappear) || 0 }),
+      "Исчезающие сообщения сохранены."
+    );
+  }
+
   async function askNotify() {
     setError("");
     if (typeof Notification === "undefined") {
@@ -108,13 +115,14 @@ export default function ExtrasModal({ profile, users, onClose }) {
   }
 
   function addFriend(fid) {
+    const u = users?.[fid];
     const now = Date.now();
     act(
-      () =>
-        set(ref(db, `friendReq/${fid}/${uid}`), { from: uid, at: now, name: profile.name || "Пользователь" }),
+      () => set(ref(db, `friendReq/${fid}/${uid}`), { from: uid, at: now, name: profile.name || "Пользователь" }),
       "Заявка отправлена."
     );
     setQ("");
+    return u;
   }
 
   function acceptReq(from) {
@@ -224,6 +232,26 @@ export default function ExtrasModal({ profile, users, onClose }) {
           <button type="button" className="btn-primary btn-small" disabled={busy} onClick={saveSchedule}>
             Сохранить расписание
           </button>
+
+          <div className="section-label">Исчезающие сообщения</div>
+          <p className="settings-hint">
+            Сообщения старше выбранного времени скрываются в чатах на этом устройстве.
+          </p>
+          <div className="extras-form">
+            <select
+              className="extras-input"
+              value={disappear}
+              onChange={(e) => setDisappear(Number(e.target.value))}
+            >
+              <option value={0}>Выключено</option>
+              <option value={60}>1 минута</option>
+              <option value={3600}>1 час</option>
+              <option value={86400}>24 часа</option>
+            </select>
+            <button type="button" className="btn-primary btn-small" disabled={busy} onClick={saveDisappear}>
+              Сохранить
+            </button>
+          </div>
 
           <div className="section-label">Друзья · {friendList.length}</div>
           <div className="extras-form">
