@@ -19,6 +19,7 @@ const TABS = [
   { id: "group", label: "Группы" },
   { id: "channel", label: "Каналы" },
   { id: "bot", label: "Боты" },
+  { id: "archive", label: "Архив" },
 ];
 
 /** Последнее сообщение чата: расшифровывает зашифрованный текст. */
@@ -58,16 +59,33 @@ export default function Sidebar({
   onLogout,
   onProfile,
   isAdmin,
+  settings,
+  initialPay,
+  onPayHandled,
 }) {
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [showWallet, setShowWallet] = useState(false);
   const [showExtras, setShowExtras] = useState(false);
+  const archived = settings?.archived || {};
+
+  useEffect(() => {
+    if (initialPay) {
+      setShowWallet(true);
+      if (onPayHandled) onPayHandled();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPay]);
 
   const visibleChats = useMemo(() => {
     const q = search.trim().toLowerCase();
     return chats.filter((chat) => {
-      if (tab !== "all" && chat.type !== tab) return false;
+      if (tab === "archive") {
+        if (!archived[chat.id]) return false;
+      } else {
+        if (archived[chat.id]) return false;
+        if (tab !== "all" && chat.type !== tab) return false;
+      }
       if (!q) return true;
       const d = chatDisplay(chat, profile.uid, users);
       const last = lastMsgs[chat.id];
@@ -77,7 +95,7 @@ export default function Sidebar({
         (chat.type === "direct" && (d.peer?.emailLower || "").includes(q))
       );
     });
-  }, [chats, tab, search, profile.uid, users, lastMsgs]);
+  }, [chats, tab, search, profile.uid, users, lastMsgs, archived]);
 
   const premium = isPremium(profile);
   const des = desBalance(profile);
@@ -214,7 +232,12 @@ export default function Sidebar({
       </div>
     </aside>
       {showWallet && (
-        <WalletModal profile={profile} users={users} onClose={() => setShowWallet(false)} />
+        <WalletModal
+          profile={profile}
+          users={users}
+          initialTo={initialPay || ""}
+          onClose={() => setShowWallet(false)}
+        />
       )}
       {showExtras && (
         <ExtrasModal profile={profile} users={users} onClose={() => setShowExtras(false)} />
