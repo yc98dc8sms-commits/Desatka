@@ -167,11 +167,13 @@ export function previewText(msg, chat) {
     const g = msg.gift || {};
     return `${msg.senderName || "Кто-то"}: подарок ${g.emoji || "🎁"} ${g.name || ""}`.trim();
   }
-  if (msg.type === "image" && !msg.text) return `${msg.senderName || "Кто-то"}: фото 📷`;
   if (msg.type === "image" && msg.textEnc && !msg.text) {
     return `${msg.senderName || "Кто-то"}: фото 📷`;
   }
   if (msg.type === "sticker") return `${msg.senderName || "Кто-то"}: стикер 🖼️`;
+  if (msg.type === "audio") return `${msg.senderName || "Кто-то"}: голосовое 🎤`;
+  if (msg.type === "file") return `${msg.senderName || "Кто-то"}: файл ${msg.file?.name || "📎"}`;
+  if (msg.type === "image" && !msg.text) return `${msg.senderName || "Кто-то"}: фото 📷`;
   if (!msg.text && msg.textEnc) return `${msg.senderName || "Кто-то"}: 🔒 сообщение`;
   const text = (msg.text || "").replace(/\s+/g, " ").trim();
   const short = text.length > 42 ? text.slice(0, 42) + "…" : text;
