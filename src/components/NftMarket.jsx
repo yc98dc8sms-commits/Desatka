@@ -52,6 +52,9 @@ export default function NftMarket({ me, users }) {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState("new");
+  const [maxPrice, setMaxPrice] = useState("");
 
   useEffect(() => {
     const u1 = onValue(ref(db, `gifts/${uid}`), (s) => setRaw(s.val() || {}), () => {});
@@ -72,7 +75,26 @@ export default function NftMarket({ me, users }) {
     [market]
   );
   const myListings = listings.filter((l) => l.seller === uid);
-  const otherListings = listings.filter((l) => l.seller !== uid);
+  const otherListings = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const max = Math.floor(Number(maxPrice) || 0);
+    const arr = listings
+      .filter((l) => l.seller !== uid)
+      .filter((l) => {
+        if (max > 0 && (Number(l.price) || 0) > max) return false;
+        if (!s) return true;
+        const g = l.gift || {};
+        return (
+          (g.name || "").toLowerCase().includes(s) ||
+          String(g.serial || "").includes(s) ||
+          (l.sellerName || "").toLowerCase().includes(s)
+        );
+      });
+    if (sort === "cheap") arr.sort((a, b) => (a.price || 0) - (b.price || 0));
+    else if (sort === "expensive") arr.sort((a, b) => (b.price || 0) - (a.price || 0));
+    else arr.sort((a, b) => (b.at || 0) - (a.at || 0));
+    return arr;
+  }, [listings, uid, q, sort, maxPrice]);
   const balance = desBalance(me);
 
   const selectedListing = selected
@@ -236,8 +258,41 @@ export default function NftMarket({ me, users }) {
       </div>
 
       <div className="nft-title nft-title-gap">Маркет NFT</div>
+      <div className="market-filters">
+        <input
+          className="extras-input"
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Поиск: подарок, номер, продавец"
+        />
+        <div className="market-filter-row">
+          <select
+            className="extras-input"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            aria-label="Сортировка"
+          >
+            <option value="new">Сначала новые</option>
+            <option value="cheap">Сначала дешёвые</option>
+            <option value="expensive">Сначала дорогие</option>
+          </select>
+          <input
+            className="extras-input"
+            type="number"
+            min="1"
+            value={maxPrice}
+            onChange={(e) => setMaxPrice(e.target.value)}
+            placeholder="Цена до, Des"
+          />
+        </div>
+      </div>
       {otherListings.length === 0 && (
-        <div className="panel-empty">На маркете пока нет NFT на продажу.</div>
+        <div className="panel-empty">
+          {listings.filter((l) => l.seller !== uid).length === 0
+            ? "На маркете пока нет NFT на продажу."
+            : "По этому запросу ничего не найдено."}
+        </div>
       )}
       <div className="nft-market-list">
         {otherListings.map((l) => (
