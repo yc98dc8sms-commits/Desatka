@@ -427,7 +427,7 @@ export default function useCall({ chatId, uid, name, canCall, peerName }) {
         if (active.status !== "calling") return;
         if (!c.answer || !c.answerFrom || c.answerFrom === uid) return;
         const pc = pcRef.current;
-        if (!pc || pc.remoteDescription) return;
+        if (!pc || pc.currentRemoteDescription) return;
         pc.setRemoteDescription({ type: "answer", sdp: c.answer })
           .then(() => {
             if (!callRef.current) return;
