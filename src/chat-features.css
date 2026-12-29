@@ -132,3 +132,83 @@
 .call-btn-active { background: #fff; color: #000; }
 .call-btn-end { background: #fff; color: #000; border-color: #fff; }
 .call-btn-accept { background: #fff; color: #000; border-color: #fff; width: 62px; height: 62px; }
+
+/* Голосовые сообщения, файлы, индикатор набора. */
+.msg-audio-wrap {
+  display: flex; flex-direction: column; gap: 4px; max-width: min(300px, 76vw);
+}
+.msg-audio { width: 100%; height: 40px; }
+.msg-audio-dur { font-size: 12px; opacity: 0.7; }
+.msg-file {
+  display: inline-flex; align-items: center; gap: 10px; max-width: min(300px, 76vw);
+  padding: 10px 12px; border-radius: 16px; text-decoration: none; color: inherit;
+  border: 1px solid var(--mono-line, rgba(255,255,255,0.2));
+  background: var(--mono-soft, rgba(128,128,128,0.12));
+}
+.msg-file-ico { font-size: 22px; }
+.msg-file-info { display: flex; flex-direction: column; min-width: 0; }
+.msg-file-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-file-size { font-size: 12px; opacity: 0.65; }
+.typing-line {
+  display: flex; align-items: center; gap: 8px; padding: 4px 16px;
+  font-size: 13px; opacity: 0.8; min-height: 22px;
+}
+.typing-line .link-btn { border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; font-size: 13px; }
+.composer-round-rec { width: auto; min-width: 58px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.me-status { font-size: 12px; opacity: 0.8; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.des-chip-btn { border: 0; cursor: pointer; font: inherit; color: inherit; }
+.des-chip-btn:hover { opacity: 0.85; }
+
+/* Кошелёк и дополнительные настройки. */
+.extras-modal { max-height: 88vh; }
+.extras-modal .modal-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.wallet-balance { display: flex; align-items: center; gap: 10px; }
+.wallet-tag { font-size: 13px; opacity: 0.65; }
+.extras-form { display: flex; flex-direction: column; gap: 8px; }
+.extras-input {
+  width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid var(--mono-line, rgba(128,128,128,0.35));
+  background: transparent; color: inherit; font: inherit; font-size: 14px;
+}
+select.extras-input { appearance: auto; }
+.extras-pick { display: flex; flex-direction: column; gap: 4px; }
+.extras-pick-btn {
+  text-align: left; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--mono-line, rgba(128,128,128,0.25));
+  background: transparent; color: inherit; font: inherit; font-size: 14px;
+}
+.extras-pick-on { border-color: currentColor; font-weight: 700; }
+.extras-muted { font-size: 13px; opacity: 0.65; }
+.extras-chosen { font-size: 13px; }
+.extras-chosen .link-btn, .link-btn { border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+.wallet-history { display: flex; flex-direction: column; gap: 4px; }
+.wallet-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--mono-line, rgba(128,128,128,0.18)); }
+.wallet-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.wallet-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-sub { font-size: 12px; opacity: 0.6; }
+.wallet-amount { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.wallet-in { opacity: 0.95; }
+.wallet-out { opacity: 0.7; }
+.status-emoji-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.status-emoji {
+  border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer;
+  font-size: 20px; line-height: 1; padding: 4px 5px; border-radius: 999px;
+}
+.status-emoji-on { border-color: currentColor; background: var(--mono-soft, rgba(128,128,128,0.18)); }
+.extras-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.extras-row { display: flex; gap: 10px; }
+.extras-field { display: flex; flex-direction: column; gap: 4px; flex: 1; font-size: 12px; opacity: 0.9; }
+.extras-field input {
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--mono-line, rgba(128,128,128,0.35));
+  background: transparent; color: inherit; font: inherit;
+}
+.extras-sub { font-size: 13px; font-weight: 600; opacity: 0.8; margin-top: 6px; }
+.friend-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; }
+.friend-name { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-at { font-size: 12px; opacity: 0.55; }
+.friend-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
+
+/* Фильтры маркета NFT. */
+.market-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.market-filter-row { display: flex; gap: 8px; }
+.market-filter-row > * { flex: 1; min-width: 0; }
