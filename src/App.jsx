@@ -67,6 +67,7 @@ export default function App() {
   const [showAdmin, setShowAdmin] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [shopTo, setShopTo] = useState("");
+  const [payUid, setPayUid] = useState(null);
   const [scheduled, setScheduled] = useState({});
   const [calls, setCalls] = useState({});
   const [seen, setSeen] = useState(() => {
@@ -96,6 +97,8 @@ export default function App() {
       if (refParam) localStorage.setItem("desatka_ref", refParam);
       const u = p.get("u");
       if (u) setViewUid(u);
+      const pay = p.get("pay");
+      if (pay) setPayUid(pay);
     } catch {
       // ignore
     }
@@ -512,6 +515,27 @@ export default function App() {
     }
   }, [uid]);
 
+  const unreadCount = uid
+    ? chatIds.filter((id) => {
+        const c = chats[id];
+        const m = lastMsgs[id];
+        return (
+          c &&
+          c.members &&
+          c.members[uid] &&
+          m &&
+          m.senderId &&
+          m.senderId !== uid &&
+          (m.createdAt || 0) > (seen[id] || 0)
+        );
+      }).length
+    : 0;
+
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  useEffect(() => {
+    document.title = unreadCount > 0 ? `(${unreadCount}) Desatka` : "Desatka — мессенджер";
+  }, [unreadCount]);
+
   if (!booted || !authReady) return <LoadingScreen />;
   if (!user) return <AuthScreen />;
   if (!profile || !privateReady) return <LoadingScreen caption="Синхронизация профиля…" />;
@@ -578,6 +602,9 @@ export default function App() {
             onLogout={() => signOut(auth)}
             onProfile={() => setViewUid(uid)}
             isAdmin={adminUid === uid}
+            settings={settings}
+            initialPay={payUid}
+            onPayHandled={() => setPayUid(null)}
           />
 
           {activeChat ? (
@@ -588,6 +615,7 @@ export default function App() {
               users={users}
               stickers={stickers}
               settings={settings}
+              chats={chatList}
               onBack={() => setActiveChatId(null)}
               onOpenProfile={(id) => setViewUid(id)}
             />
