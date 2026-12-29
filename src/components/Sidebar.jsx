@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AvatarContent from "./AvatarContent";
+import WalletModal from "./WalletModal";
+import ExtrasModal from "./ExtrasModal";
 import { decryptText } from "../lib/crypto";
 import {
   chatDisplay,
@@ -59,6 +61,8 @@ export default function Sidebar({
 }) {
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
+  const [showWallet, setShowWallet] = useState(false);
+  const [showExtras, setShowExtras] = useState(false);
 
   const visibleChats = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -79,6 +83,7 @@ export default function Sidebar({
   const des = desBalance(profile);
 
   return (
+    <>
     <aside className="sidebar">
       <div className="sidebar-head">
         <button type="button" className="me me-btn" onClick={onProfile} title="Открыть профиль">
@@ -98,6 +103,11 @@ export default function Sidebar({
               )}
             </div>
             <div className="me-email">{profile.phone || profile.email || "без email"}</div>
+            {profile.status?.text ? (
+              <div className="me-status">
+                {profile.status.emoji || "💬"} {profile.status.text}
+              </div>
+            ) : null}
           </div>
         </button>
         <div className="sidebar-actions">
@@ -119,9 +129,23 @@ export default function Sidebar({
       </div>
 
       <div className="des-bar">
-        <span className="des-chip" title="Внутренняя валюта Desatka">
+        <button
+          type="button"
+          className="des-chip des-chip-btn"
+          onClick={() => setShowWallet(true)}
+          title="Кошелёк: бонус, переводы, история"
+        >
           💎 {des} Des
-        </span>
+        </button>
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={() => setShowExtras(true)}
+          title="Статус, друзья, тема по расписанию, уведомления"
+          aria-label="Ещё"
+        >
+          ⋯
+        </button>
         <button type="button" className="btn-icon" onClick={onProfile} title="Мой профиль и QR-код">
           ▦
         </button>
@@ -189,5 +213,12 @@ export default function Sidebar({
         })}
       </div>
     </aside>
+      {showWallet && (
+        <WalletModal profile={profile} users={users} onClose={() => setShowWallet(false)} />
+      )}
+      {showExtras && (
+        <ExtrasModal profile={profile} users={users} onClose={() => setShowExtras(false)} />
+      )}
+    </>
   );
 }
