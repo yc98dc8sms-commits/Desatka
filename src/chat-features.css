@@ -212,3 +212,58 @@ select.extras-input { appearance: auto; }
 .market-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .market-filter-row { display: flex; gap: 8px; }
 .market-filter-row > * { flex: 1; min-width: 0; }
+
+/* Закреплённые сообщения, пересылка, опросы, кружки, исчезающие. */
+.pinned-bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  border-bottom: 1px solid var(--mono-line, rgba(255,255,255,0.15));
+  background: var(--mono-soft, rgba(128,128,128,0.1));
+}
+.pinned-ico { font-size: 16px; }
+.pinned-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pinned-title { font-size: 11px; font-weight: 600; opacity: 0.8; }
+.pinned-text {
+  font-size: 13px; opacity: 0.8; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.msg-pinned .msg-bubble { outline: 1px solid currentColor; outline-offset: 2px; }
+.msg-forwarded { font-size: 11px; opacity: 0.65; margin-bottom: 2px; }
+.forward-preview {
+  padding: 8px 10px; border-radius: 10px; font-size: 13px; opacity: 0.85;
+  border: 1px solid var(--mono-line, rgba(128,128,128,0.3));
+  overflow: hidden; text-overflow: ellipsis; max-height: 80px;
+}
+.msg-poll {
+  display: flex; flex-direction: column; gap: 6px; min-width: min(250px, 72vw);
+  max-width: min(320px, 80vw);
+}
+.msg-poll-q { font-size: 14px; font-weight: 700; }
+.msg-poll-opt {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 10px; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--mono-line, rgba(128,128,128,0.3));
+  background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left;
+}
+.msg-poll-bar {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  background: rgba(128,128,128,0.28); z-index: 0;
+}
+.msg-poll-text, .msg-poll-pct { position: relative; z-index: 1; }
+.msg-poll-text { flex: 1; }
+.msg-poll-pct { font-size: 12px; opacity: 0.8; white-space: nowrap; }
+.msg-poll-mine { border-color: currentColor; font-weight: 700; }
+.msg-poll-total { font-size: 11px; opacity: 0.65; }
+.poll-option-row { display: flex; align-items: center; gap: 6px; }
+.msg-circle-wrap { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.msg-circle {
+  width: min(200px, 55vw); height: min(200px, 55vw); object-fit: cover;
+  border-radius: 50%; background: #000;
+  border: 2px solid var(--mono-line, rgba(255,255,255,0.25));
+}
+.msg-rate-btn {
+  border: 1px solid var(--mono-line, rgba(255,255,255,0.25));
+  background: transparent; color: inherit; border-radius: 999px;
+  padding: 1px 8px; font-size: 11px; cursor: pointer; font: inherit;
+}
+.wallet-qr { display: flex; justify-content: center; padding: 10px; }
+.wallet-qr svg { max-width: 200px; height: auto; }
