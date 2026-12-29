@@ -70,6 +70,25 @@
         }
       }
     },
+    "pins": {
+      "$chatId": {
+        ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
+        "$msgId": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()"
+        }
+      }
+    },
+    "polls": {
+      "$chatId": {
+        ".read": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
+        "$msgId": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('users/' + auth.uid + '/banned').val() !== true && root.child('chats/' + $chatId + '/members/' + auth.uid).exists()",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
     "transfers": {
       "$from": {
         "$to": {
