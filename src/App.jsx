@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
   ref,
@@ -26,7 +26,7 @@ import CallsTab from "./components/CallsTab";
 import SettingsScreen from "./components/SettingsScreen";
 import ProfileView from "./components/ProfileView";
 import SecurityGate, { BannedScreen } from "./components/SecurityGate";
-import { AVATARS, START_DES, desBalance, findTheme, themeMode } from "./lib/constants";
+import { AVATARS, START_DES, desBalance, findTheme, previewText, themeMode } from "./lib/constants";
 import { getSessionId, describeDevice } from "./lib/security";
 
 const PHONE_DOMAIN = "phone.desatka.app";
@@ -77,6 +77,8 @@ export default function App() {
     }
   });
   const [sid] = useState(getSessionId);
+  const notifiedRef = useRef({});
+  const mountAtRef = useRef(Date.now());
 
   const uid = user?.uid || null;
 
@@ -243,19 +245,67 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
 
-  // Тема оформления: 2 стандартные темы (белое на чёрном и чёрное на белом).
+  // Тема оформления: 2 стандартные темы и расписание (тёмная/светлая по времени).
+  useEffect(() => {
+    if (!uid) return undefined;
+    const apply = () => {
+      let themeId = settings?.theme;
+      if (settings?.autoTheme) {
+        const now = new Date();
+        const mins = now.getHours() * 60 + now.getMinutes();
+        const toMin = (s, def) => {
+          const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || ""));
+          return m ? Number(m[1]) * 60 + Number(m[2]) : def;
+        };
+        const from = toMin(settings.darkFrom, 22 * 60);
+        const to = toMin(settings.darkTo, 7 * 60);
+        const dark = from <= to ? mins >= from && mins < to : mins >= from || mins < to;
+        themeId = dark ? "dark" : "light";
+      }
+      const t = findTheme(themeId);
+      const root = document.documentElement;
+      root.dataset.mode = themeMode(themeId);
+      root.style.setProperty("--violet", t.accent);
+      root.style.setProperty("--cyan", t.accent2);
+      root.style.setProperty("--bg", t.bg);
+      root.style.setProperty("--bg-2", t.bg2);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", t.bg);
+    };
+    apply();
+    if (!settings?.autoTheme) return undefined;
+    const timer = setInterval(apply, 60000);
+    return () => clearInterval(timer);
+  }, [uid, settings?.theme, settings?.autoTheme, settings?.darkFrom, settings?.darkTo]);
+
+  // Уведомления о новых сообщениях, пока сайт открыт.
   useEffect(() => {
     if (!uid) return;
-    const t = findTheme(settings?.theme);
-    const root = document.documentElement;
-    root.dataset.mode = themeMode(settings?.theme);
-    root.style.setProperty("--violet", t.accent);
-    root.style.setProperty("--cyan", t.accent2);
-    root.style.setProperty("--bg", t.bg);
-    root.style.setProperty("--bg-2", t.bg2);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", t.bg);
-  }, [uid, settings?.theme]);
+    Object.entries(lastMsgs).forEach(([id, m]) => {
+      if (!m || !m.senderId || m.senderId === uid) return;
+      if (String(m.senderId).startsWith("bot:")) return;
+      if ((m.createdAt || 0) <= mountAtRef.current) return;
+      const key = id + ":" + m.createdAt;
+      if (notifiedRef.current[key]) return;
+      notifiedRef.current[key] = true;
+      if (id === activeChatId) return;
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try {
+          const n = new Notification("Desatka", {
+            body: previewText(m, chats[id]),
+            tag: key,
+          });
+          n.onclick = () => {
+            window.focus();
+            setActiveChatId(id);
+            n.close();
+          };
+        } catch {
+          // ignore
+        }
+      }
+    });
+  }, [lastMsgs, chats, uid, activeChatId]);
 
   // Новая учётная запись без темы получает стандартную тему «Белый на чёрном».
   useEffect(() => {
@@ -453,6 +503,13 @@ export default function App() {
     return () => {
       stopped = true;
     };
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) {
+      mountAtRef.current = Date.now();
+      notifiedRef.current = {};
+    }
   }, [uid]);
 
   if (!booted || !authReady) return <LoadingScreen />;
