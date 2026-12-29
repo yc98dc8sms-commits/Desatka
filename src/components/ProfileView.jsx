@@ -263,6 +263,20 @@ export default function ProfileView({
     }
   }
 
+  async function toggleBlock() {
+    setError("");
+    setOk("");
+    const on = !!(me?.blocked && me.blocked[targetUid]);
+    try {
+      await update(ref(db, `users/${me.uid}`), {
+        [`blocked/${targetUid}`]: on ? null : true,
+      });
+      setOk(on ? "Пользователь разблокирован." : "Пользователь заблокирован. Его сообщения скрыты.");
+    } catch (err) {
+      setError("Не удалось изменить блокировку: " + (err.message || "ошибка"));
+    }
+  }
+
   async function onAvatarFile(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
@@ -415,6 +429,9 @@ export default function ProfileView({
           </button>
           <button type="button" className="profile-action" onClick={() => setShowQr(true)}>
             ▦ <span>QR-код</span>
+          </button>
+          <button type="button" className="profile-action" onClick={toggleBlock}>
+            🚫 <span>{me?.blocked?.[targetUid] ? "Разблокировать" : "Заблокировать"}</span>
           </button>
         </div>
       )}
