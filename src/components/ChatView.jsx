@@ -33,6 +33,7 @@ export default function ChatView({
   users,
   stickers,
   settings,
+  chats,
   onBack,
   onOpenProfile,
 }) {
@@ -59,6 +60,14 @@ export default function ChatView({
   const [msgSearchOpen, setMsgSearchOpen] = useState(false);
   const [msgQuery, setMsgQuery] = useState("");
   const [typingNames, setTypingNames] = useState([]);
+  const [pins, setPins] = useState({});
+  const [polls, setPolls] = useState({});
+  const [forwardMsg, setForwardMsg] = useState(null);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollDraft, setPollDraft] = useState({ question: "", options: ["", ""] });
+  const [circleRec, setCircleRec] = useState(false);
+  const [circleSec, setCircleSec] = useState(0);
+  const [tick, setTick] = useState(0);
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -67,6 +76,13 @@ export default function ChatView({
   const bgInputRef = useRef(null);
   const typingTimer = useRef(null);
   const cacheRef = useRef(new Map());
+  const circleStreamRef = useRef(null);
+  const circleRecRef = useRef(null);
+  const circleChunksRef = useRef([]);
+  const circleTimerRef = useRef(null);
+  const circleSecondsRef = useRef(0);
+  const circleCancelRef = useRef(false);
+  const circleStopRef = useRef(null);
 
   const d = chatDisplay(chat, uid, users);
   const myRole = chat.members?.[uid]?.role || "member";
@@ -208,6 +224,47 @@ export default function ChatView({
     );
     return unsub;
   }, [chat.id, uid, users]);
+
+  // Закреплённые сообщения и голоса опросов чата.
+  useEffect(() => {
+    const u1 = onValue(
+      ref(db, `pins/${chat.id}`),
+      (s) => setPins(s.val() || {}),
+      () => setPins({})
+    );
+    const u2 = onValue(
+      ref(db, `polls/${chat.id}`),
+      (s) => setPolls(s.val() || {}),
+      () => setPolls({})
+    );
+    return () => {
+      u1();
+      u2();
+    };
+  }, [chat.id]);
+
+  // Тик для исчезающих сообщений.
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Очистка записи кружка при уходе из чата.
+  useEffect(
+    () => () => {
+      circleCancelRef.current = true;
+      if (circleTimerRef.current) clearInterval(circleTimerRef.current);
+      if (circleStreamRef.current) circleStreamRef.current.getTracks().forEach((t) => t.stop());
+      if (circleRecRef.current && circleRecRef.current.state !== "inactive") {
+        try {
+          circleRecRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+    },
+    []
+  );
 
   // Сообщения чата в реальном времени.
   useEffect(() => {
@@ -388,6 +445,217 @@ export default function ChatView({
       });
     } catch (err) {
       setError("Не удалось поставить реакцию: " + (err.message || "опубликуй правила базы"));
+    }
+  }
+
+  async function togglePin(m) {
+    setError("");
+    try {
+      const pRef = ref(db, `pins/${chat.id}/${m.id}`);
+      if (pins && pins[m.id]) {
+        await remove(pRef);
+      } else {
+        await set(pRef, {
+          id: m.id,
+          text: msgText(m).slice(0, 200),
+          name: m.senderName || profile.name || "Пользователь",
+          at: Date.now(),
+        });
+      }
+    } catch (err) {
+      setError("Не удалось закрепить: " + (err.message || "проверь правила базы"));
+    }
+  }
+
+  async function votePoll(m, idx) {
+    setError("");
+    try {
+      await set(ref(db, `polls/${chat.id}/${m.id}/${uid}`), idx);
+    } catch (err) {
+      setError("Не удалось проголосовать: " + (err.message || "проверь правила базы"));
+    }
+  }
+
+  async function forwardTo(targetId) {
+    const src = forwardMsg;
+    setForwardMsg(null);
+    if (!src || !targetId) return;
+    setError("");
+    try {
+      const plain = msgText(src) || (src.type === "image" ? "Фото" : src.type === "audio" ? "Голосовое" : src.type === "file" ? "Файл " + (src.file?.name || "") : "Сообщение");
+      const textEnc = await encryptText(targetId, plain);
+      await push(ref(db, `messages/${targetId}`), {
+        senderId: uid,
+        senderName: profile.name,
+        senderAvatar: profile.avatar,
+        type: "text",
+        text: "",
+        textEnc,
+        enc: "aes-gcm",
+        forwardedFrom: src.senderName || "Пользователь",
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      setError("Не удалось переслать: " + (err.message || "ошибка"));
+    }
+  }
+
+  function circleCleanup() {
+    if (circleTimerRef.current) {
+      clearInterval(circleTimerRef.current);
+      circleTimerRef.current = null;
+    }
+    if (circleStreamRef.current) {
+      circleStreamRef.current.getTracks().forEach((t) => t.stop());
+      circleStreamRef.current = null;
+    }
+    circleRecRef.current = null;
+    setCircleRec(false);
+  }
+
+  async function startCircle() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Видео-кружки не поддерживаются в этом браузере.");
+      return;
+    }
+    setError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: 320, height: 320 },
+        audio: true,
+      });
+      circleStreamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
+        ? "video/webm;codecs=vp8,opus"
+        : undefined;
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      circleChunksRef.current = [];
+      circleCancelRef.current = false;
+      mr.ondataavailable = (e) => {
+        if (e.data && e.data.size) circleChunksRef.current.push(e.data);
+      };
+      mr.onstop = async () => {
+        const cancelled = circleCancelRef.current;
+        const chunks = circleChunksRef.current;
+        const type = mr.mimeType || "video/webm";
+        const dur = circleSecondsRef.current;
+        const resolve = circleStopRef.current;
+        circleStopRef.current = null;
+        circleCleanup();
+        if (cancelled || !resolve) return;
+        try {
+          const blob = new Blob(chunks, { type });
+          if (blob.size < 800) {
+            resolve(null);
+            return;
+          }
+          const dataUrl = await readAsDataURL(blob);
+          resolve({ dataUrl, mime: type, dur });
+        } catch {
+          resolve(null);
+        }
+      };
+      circleRecRef.current = mr;
+      circleSecondsRef.current = 0;
+      setCircleSec(0);
+      setCircleRec(true);
+      mr.start();
+      circleTimerRef.current = setInterval(() => {
+        circleSecondsRef.current += 1;
+        setCircleSec(circleSecondsRef.current);
+        if (circleSecondsRef.current >= 20) stopCircle();
+      }, 1000);
+    } catch (err) {
+      circleCleanup();
+      if (err?.name === "NotAllowedError" || err?.name === "SecurityError") {
+        setError("Разреши доступ к камере и микрофону.");
+      } else if (err?.name === "NotFoundError") {
+        setError("Камера не найдена.");
+      } else {
+        setError("Не удалось записать кружок: " + (err?.message || "ошибка"));
+      }
+    }
+  }
+
+  function stopCircle() {
+    return new Promise((resolve) => {
+      const mr = circleRecRef.current;
+      if (!mr || mr.state === "inactive") {
+        circleCleanup();
+        resolve(null);
+        return;
+      }
+      circleStopRef.current = async (res) => {
+        resolve(res);
+        if (!res) return;
+        try {
+          await sendPayload({
+            type: "circle",
+            text: "",
+            circle: { data: res.dataUrl, dur: res.dur, mime: res.mime },
+          });
+        } catch (err) {
+          setError("Не удалось отправить кружок: " + (err?.message || "ошибка"));
+        }
+      };
+      circleCancelRef.current = false;
+      try {
+        mr.stop();
+      } catch {
+        circleCleanup();
+        resolve(null);
+      }
+    });
+  }
+
+  function cancelCircle() {
+    circleCancelRef.current = true;
+    circleStopRef.current = null;
+    const mr = circleRecRef.current;
+    if (mr && mr.state !== "inactive") {
+      try {
+        mr.stop();
+      } catch {
+        circleCleanup();
+      }
+    } else {
+      circleCleanup();
+    }
+  }
+
+  async function sendPoll() {
+    const q = pollDraft.question.trim();
+    const opts = pollDraft.options.map((o) => o.trim()).filter(Boolean);
+    if (q.length < 2) {
+      setError("Введи вопрос опроса.");
+      return;
+    }
+    if (opts.length < 2) {
+      setError("Нужно минимум два варианта ответа.");
+      return;
+    }
+    setError("");
+    setPollOpen(false);
+    setPollDraft({ question: "", options: ["", ""] });
+    await sendPayload({
+      type: "poll",
+      text: "",
+      poll: {
+        question: q.slice(0, 140),
+        options: opts.slice(0, 6).map((o) => o.slice(0, 80)),
+      },
+    });
+  }
+
+  async function toggleArchive() {
+    setError("");
+    const on = !!(settings?.archived && settings.archived[chat.id]);
+    try {
+      await update(ref(db, `settings/${uid}`), {
+        [`archived/${chat.id}`]: on ? null : Date.now(),
+      });
+    } catch (err) {
+      setError("Не удалось изменить архив: " + (err.message || "ошибка"));
     }
   }
 
@@ -582,13 +850,34 @@ export default function ChatView({
   }
 
   const hasText = text.trim().length > 0;
+  const archived = !!(settings?.archived && settings.archived[chat.id]);
+  const disappearSec = Number(settings?.disappear) || 0;
+  const blockedMap = profile?.blocked || {};
+
+  const visibleMessages = useMemo(() => {
+    const now = Date.now();
+    return messages.filter((m) => {
+      if (blockedMap[m.senderId]) return false;
+      if (disappearSec > 0 && m.createdAt && now - m.createdAt > disappearSec * 1000) return false;
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, disappearSec, blockedMap, tick]);
 
   const shownMessages = useMemo(() => {
     const q = msgQuery.trim().toLowerCase();
-    if (!q) return messages;
-    return messages.filter((m) => msgText(m).toLowerCase().includes(q));
+    if (!q) return visibleMessages;
+    return visibleMessages.filter((m) => msgText(m).toLowerCase().includes(q));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, msgQuery, texts]);
+  }, [visibleMessages, msgQuery, texts]);
+
+  const pinnedList = useMemo(
+    () =>
+      Object.values(pins || {})
+        .filter((p) => p && p.id)
+        .sort((a, b) => (b.at || 0) - (a.at || 0)),
+    [pins]
+  );
 
   const messagesStyle = chatBg
     ? {
@@ -697,6 +986,15 @@ export default function ChatView({
             hidden
             onChange={onChatBg}
           />
+          <button
+            type="button"
+            className="btn-icon chat-head-btn"
+            title={archived ? "Убрать из архива" : "В архив"}
+            aria-label={archived ? "Убрать из архива" : "В архив"}
+            onClick={toggleArchive}
+          >
+            {archived ? "📂" : "📦"}
+          </button>
         </div>
       </header>
 
@@ -715,8 +1013,27 @@ export default function ChatView({
         </div>
       )}
 
+      {pinnedList.length > 0 && (
+        <div className="pinned-bar">
+          <span className="pinned-ico">📌</span>
+          <span className="pinned-body">
+            <span className="pinned-title">Закреплено · {pinnedList[0].name || "Пользователь"}</span>
+            <span className="pinned-text">{pinnedList[0].text || "сообщение"}</span>
+          </span>
+          <button
+            type="button"
+            className="btn-icon"
+            title="Открепить"
+            aria-label="Открепить"
+            onClick={() => remove(ref(db, `pins/${chat.id}/${pinnedList[0].id}`)).catch(() => {})}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <MessageList
-        messages={messages}
+        messages={visibleMessages}
         shownMessages={shownMessages}
         msgQuery={msgQuery}
         error={error || call.error || rec.error}
@@ -737,11 +1054,23 @@ export default function ChatView({
         canPost={canPost}
         fontPx={fontPx}
         endRef={endRef}
+        pins={pins}
+        onTogglePin={togglePin}
+        onForward={setForwardMsg}
+        votes={polls}
+        onVote={votePoll}
       />
 
-      {(rec.recording || typingNames.length > 0) && (
+      {(rec.recording || circleRec || typingNames.length > 0) && (
         <div className="typing-line">
-          {rec.recording ? (
+          {circleRec ? (
+            <>
+              ● Запись кружка… {circleSec}s{" "}
+              <button type="button" className="link-btn" onClick={cancelCircle}>
+                Отмена
+              </button>
+            </>
+          ) : rec.recording ? (
             <>
               ● Запись… {rec.seconds}s{" "}
               <button type="button" className="link-btn" onClick={rec.cancel}>
@@ -879,6 +1208,25 @@ export default function ChatView({
               📎
             </button>
             <input ref={fileInputRef} type="file" hidden onChange={onChatFile} />
+            <button
+              type="button"
+              className="composer-inner-btn"
+              onClick={() => setPollOpen(true)}
+              title="Создать опрос"
+              aria-label="Создать опрос"
+            >
+              📊
+            </button>
+            <button
+              type="button"
+              className="composer-inner-btn"
+              onClick={startCircle}
+              disabled={circleRec || rec.recording}
+              title="Записать видео-кружок"
+              aria-label="Записать видео-кружок"
+            >
+              ⭕
+            </button>
           </div>
           {hasText || editing ? (
             <button
@@ -901,6 +1249,16 @@ export default function ChatView({
             >
               ■ {rec.seconds}s
             </button>
+          ) : circleRec ? (
+            <button
+              type="button"
+              className="composer-round composer-round-rec"
+              onClick={stopCircle}
+              title="Остановить запись кружка"
+              aria-label="Остановить запись кружка"
+            >
+              ■ {circleSec}s
+            </button>
           ) : (
             <button
               type="button"
@@ -922,6 +1280,135 @@ export default function ChatView({
         </div>
       )}
 
+      {forwardMsg && (
+        <div className="modal-backdrop" onClick={() => setForwardMsg(null)}>
+          <div
+            className="modal extras-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="modal-head">
+              <h3>Переслать сообщение</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setForwardMsg(null)}
+                aria-label="Закрыть"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="forward-preview">
+                {msgText(forwardMsg) || "Вложение"}
+              </div>
+              {(chats || []).filter((c) => c && c.id !== chat.id).length === 0 && (
+                <div className="panel-empty">Других чатов нет.</div>
+              )}
+              {(chats || [])
+                .filter((c) => c && c.id !== chat.id && c.members && c.members[uid])
+                .map((c) => {
+                  const dd = chatDisplay(c, uid, users);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="extras-pick-btn"
+                      onClick={() => forwardTo(c.id)}
+                    >
+                      {dd.avatar} {dd.title} · {chatTypeLabel(c)}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pollOpen && (
+        <div className="modal-backdrop" onClick={() => setPollOpen(false)}>
+          <div
+            className="modal extras-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="modal-head">
+              <h3>Новый опрос</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setPollOpen(false)}
+                aria-label="Закрыть"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="extras-form">
+                <input
+                  className="extras-input"
+                  type="text"
+                  maxLength={140}
+                  value={pollDraft.question}
+                  onChange={(e) => setPollDraft((d0) => ({ ...d0, question: e.target.value }))}
+                  placeholder="Вопрос опроса"
+                  autoFocus
+                />
+                {pollDraft.options.map((opt, i) => (
+                  <div className="poll-option-row" key={i}>
+                    <input
+                      className="extras-input"
+                      type="text"
+                      maxLength={80}
+                      value={opt}
+                      onChange={(e) =>
+                        setPollDraft((d0) => {
+                          const options = d0.options.slice();
+                          options[i] = e.target.value;
+                          return { ...d0, options };
+                        })
+                      }
+                      placeholder={`Вариант ${i + 1}`}
+                    />
+                    {pollDraft.options.length > 2 && (
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        title="Убрать вариант"
+                        onClick={() =>
+                          setPollDraft((d0) => ({
+                            ...d0,
+                            options: d0.options.filter((_, j) => j !== i),
+                          }))
+                        }
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {pollDraft.options.length < 6 && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-small"
+                    onClick={() =>
+                      setPollDraft((d0) => ({ ...d0, options: [...d0.options, ""] }))
+                    }
+                  >
+                    + Добавить вариант
+                  </button>
+                )}
+                <button type="button" className="btn-primary btn-small" onClick={sendPoll}>
+                  Опубликовать опрос
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <CallOverlay
         call={call.call}
         incoming={call.incoming}
@@ -930,6 +1417,7 @@ export default function ChatView({
         onHangUp={call.hangUp}
         onToggleMute={call.toggleMute}
         onToggleCamera={call.toggleCamera}
+        onToggleScreen={call.toggleScreen}
         localVideoRef={call.localVideoRef}
         remoteVideoRef={call.remoteVideoRef}
         peerAvatar={d.avatar}
