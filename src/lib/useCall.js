@@ -38,6 +38,7 @@ export default function useCall({ chatId, uid, name, canCall, peerName }) {
   const incomingRef = useRef(null);
   const pcRef = useRef(null);
   const streamRef = useRef(null);
+  const screenStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const callIdRef = useRef(null);
   const readyRef = useRef(false);
@@ -62,6 +63,10 @@ export default function useCall({ chatId, uid, name, canCall, peerName }) {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
+    }
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -333,6 +338,59 @@ export default function useCall({ chatId, uid, name, canCall, peerName }) {
     setCallSafe({ ...callRef.current, camOff: next });
   }, [setCallSafe]);
 
+  const stopScreenShare = useCallback(() => {
+    const pc = pcRef.current;
+    const ss = screenStreamRef.current;
+    screenStreamRef.current = null;
+    if (pc) {
+      const camTrack = streamRef.current ? streamRef.current.getVideoTracks()[0] || null : null;
+      pc.getSenders().forEach((s) => {
+        const isVideo = (s.track && s.track.kind === "video") || s.track === null;
+        if (!isVideo) return;
+        if (camTrack) {
+          s.replaceTrack(camTrack).catch(() => {});
+        } else {
+          try {
+            pc.removeTrack(s);
+          } catch {
+            // ignore
+          }
+        }
+      });
+    }
+    if (ss) ss.getTracks().forEach((t) => t.stop());
+    if (callRef.current) setCallSafe({ ...callRef.current, sharing: false });
+  }, [setCallSafe]);
+
+  const startScreenShare = useCallback(async () => {
+    const pc = pcRef.current;
+    if (!pc || !callRef.current) return;
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setError("Демонстрация экрана не поддерживается на этом устройстве.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = stream.getVideoTracks()[0];
+      if (!track) return;
+      screenStreamRef.current = stream;
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (sender) await sender.replaceTrack(track);
+      else pc.addTrack(track, stream);
+      track.onended = () => stopScreenShare();
+      setCallSafe({ ...callRef.current, sharing: true });
+    } catch (err) {
+      if (err && err.name !== "NotAllowedError") {
+        setError("Не удалось показать экран: " + (err.message || "ошибка"));
+      }
+    }
+  }, [setCallSafe, stopScreenShare]);
+
+  const toggleScreen = useCallback(() => {
+    if (callRef.current && callRef.current.sharing) stopScreenShare();
+    else startScreenShare();
+  }, [startScreenShare, stopScreenShare]);
+
   // Подписка на сигнализицию звонка этого чата.
   useEffect(() => {
     if (!chatId || !canCall) return undefined;
@@ -369,7 +427,7 @@ export default function useCall({ chatId, uid, name, canCall, peerName }) {
         if (active.status !== "calling") return;
         if (!c.answer || !c.answerFrom || c.answerFrom === uid) return;
         const pc = pcRef.current;
-        if (!pc || pc.currentRemoteDescription) return;
+        if (!pc || pc.remoteDescription) return;
         pc.setRemoteDescription({ type: "answer", sdp: c.answer })
           .then(() => {
             if (!callRef.current) return;
@@ -437,6 +495,7 @@ export default function useCall({ chatId, uid, name, canCall, peerName }) {
     hangUp,
     toggleMute,
     toggleCamera,
+    toggleScreen,
     localVideoRef,
     remoteVideoRef,
   };
