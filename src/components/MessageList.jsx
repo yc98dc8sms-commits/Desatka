@@ -153,6 +153,32 @@ export default function MessageList({
                     </div>
                   )}
                 </div>
+              ) : m.type === "audio" && m.audio ? (
+                <div className="msg-audio-wrap">
+                  <audio
+                    className="msg-audio"
+                    controls
+                    preload="metadata"
+                    src={m.audio.data || m.audio}
+                  />
+                  <span className="msg-audio-dur">🎤 {m.audio.dur || 0} с</span>
+                </div>
+              ) : m.type === "file" && m.file ? (
+                <a
+                  className="msg-file"
+                  href={m.file.data}
+                  download={m.file.name || "файл"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span className="msg-file-ico">📎</span>
+                  <span className="msg-file-info">
+                    <span className="msg-file-name">{m.file.name || "Файл"}</span>
+                    <span className="msg-file-size">
+                      {Math.max(1, Math.round((m.file.size || 0) / 1024))} КБ
+                    </span>
+                  </span>
+                </a>
               ) : m.type === "sticker" && m.sticker ? (
                 <div className="sticker-bubble sticker-plain">
                   {m.sticker.photo ? (
