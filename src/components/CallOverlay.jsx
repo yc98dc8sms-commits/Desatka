@@ -16,6 +16,7 @@ export default function CallOverlay({
   onHangUp,
   onToggleMute,
   onToggleCamera,
+  onToggleScreen,
   localVideoRef,
   remoteVideoRef,
   peerAvatar,
@@ -127,6 +128,17 @@ export default function CallOverlay({
               aria-label={call.camOff ? "Включить камеру" : "Выключить камеру"}
             >
               {call.camOff ? "🚫" : "🎥"}
+            </button>
+          )}
+          {onToggleScreen && (
+            <button
+              type="button"
+              className={"call-btn" + (call.sharing ? " call-btn-active" : "")}
+              onClick={onToggleScreen}
+              title={call.sharing ? "Остановить показ экрана" : "Показать экран"}
+              aria-label={call.sharing ? "Остановить показ экрана" : "Показать экран"}
+            >
+              🖥
             </button>
           )}
           <button

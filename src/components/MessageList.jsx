@@ -4,6 +4,75 @@ import AvatarContent from "./AvatarContent";
 
 const REACTIONS = ["❤️", "🔥", "👍", "😂"];
 
+/** Аудио с переключателем скорости: 1x, 1.5x, 2x. */
+function AudioMsg({ src, dur }) {
+  const ref = useRef(null);
+  const [rate, setRate] = useState(1);
+  function cycle() {
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+    setRate(next);
+    if (ref.current) ref.current.playbackRate = next;
+  }
+  return (
+    <div className="msg-audio-wrap">
+      <audio
+        ref={ref}
+        className="msg-audio"
+        controls
+        preload="metadata"
+        src={src}
+        onPlay={(e) => {
+          e.currentTarget.playbackRate = rate;
+        }}
+      />
+      <span className="msg-audio-dur">
+        <button
+          type="button"
+          className="msg-rate-btn"
+          onClick={cycle}
+          title="Скорость воспроизведения"
+        >
+          {rate}x
+        </button>{" "}
+        🎤 {dur || 0} с
+      </span>
+    </div>
+  );
+}
+
+/** Опрос: вопрос, варианты, голоса. */
+function PollMsg({ m, uid, votes, onVote }) {
+  const mine = (votes && votes[m.id]) || {};
+  const opts = Array.isArray(m.poll?.options) ? m.poll.options : [];
+  const total = Object.keys(mine).length;
+  return (
+    <div className="msg-poll">
+      <div className="msg-poll-q">📊 {m.poll?.question || "Опрос"}</div>
+      {opts.map((opt, i) => {
+        const count = Object.values(mine).filter((x) => Number(x) === i).length;
+        const pct = total ? Math.round((count / total) * 100) : 0;
+        const my = Number(mine[uid]) === i;
+        return (
+          <button
+            key={i}
+            type="button"
+            className={"msg-poll-opt" + (my ? " msg-poll-mine" : "")}
+            onClick={() => onVote && onVote(m, i)}
+          >
+            <span className="msg-poll-bar" style={{ width: pct + "%" }} />
+            <span className="msg-poll-text">
+              {my ? "● " : ""}
+              {opt}
+            </span>
+            <span className="msg-poll-pct">{pct}%</span>
+          </button>
+        );
+      })}
+      <div className="msg-poll-total">Голосов: {total}</div>
+    </div>
+  );
+}
+
 /**
  * Список сообщений чата.
  * Реакции скрыты: набор реакций открывается двойным тапом по сообщению.
@@ -30,12 +99,17 @@ export default function MessageList({
   canPost,
   fontPx,
   endRef,
+  pins,
+  onTogglePin,
+  onForward,
+  votes,
+  onVote,
 }) {
   const [reactFor, setReactFor] = useState(null);
   const tapRef = useRef({ id: null, t: 0 });
 
   function onRowTap(m, e) {
-    if (e.target.closest("button, input, textarea, a, img")) return;
+    if (e.target.closest("button, input, textarea, a, img, video, audio")) return;
     const now = Date.now();
     if (tapRef.current.id === m.id && now - tapRef.current.t < 400) {
       tapRef.current = { id: null, t: 0 };
@@ -82,6 +156,7 @@ export default function MessageList({
         );
         const canEdit = own && m.type === "text" && !m.autoReply;
         const canDelete = own && !isBotMsg;
+        const pinned = !!(pins && pins[m.id]);
         return (
           <div
             key={m.id}
@@ -89,7 +164,8 @@ export default function MessageList({
               "msg-row" +
               (own ? " msg-own" : "") +
               (isBotMsg ? " msg-bot" : "") +
-              (editing?.id === m.id ? " msg-editing" : "")
+              (editing?.id === m.id ? " msg-editing" : "") +
+              (pinned ? " msg-pinned" : "")
             }
           >
             {!own && (
@@ -119,6 +195,10 @@ export default function MessageList({
                   {isBotMsg && <span className="bot-tag">бот</span>}
                   {m.autoReply && <span className="bot-tag">автоответ</span>}
                 </div>
+              )}
+
+              {m.forwardedFrom && (
+                <div className="msg-forwarded">➦ Переслано от {m.forwardedFrom}</div>
               )}
 
               {m.replyTo && typeof m.replyTo === "object" && m.replyTo.id && (
@@ -154,15 +234,19 @@ export default function MessageList({
                   )}
                 </div>
               ) : m.type === "audio" && m.audio ? (
-                <div className="msg-audio-wrap">
-                  <audio
-                    className="msg-audio"
+                <AudioMsg src={m.audio.data || m.audio} dur={m.audio.dur} />
+              ) : m.type === "circle" && m.circle ? (
+                <div className="msg-circle-wrap">
+                  <video
+                    className="msg-circle"
+                    src={m.circle.data || m.circle}
                     controls
-                    preload="metadata"
-                    src={m.audio.data || m.audio}
+                    playsInline
                   />
-                  <span className="msg-audio-dur">🎤 {m.audio.dur || 0} с</span>
+                  <span className="msg-audio-dur">⭕ {m.circle.dur || 0} с</span>
                 </div>
+              ) : m.type === "poll" && m.poll ? (
+                <PollMsg m={m} uid={uid} votes={votes} onVote={onVote} />
               ) : m.type === "file" && m.file ? (
                 <a
                   className="msg-file"
@@ -244,10 +328,31 @@ export default function MessageList({
 
               <div className="msg-meta">
                 <span className="msg-time">
+                  {pinned ? "📌 " : ""}
                   {formatTime(m.createdAt)}
                   {m.edited ? " · изм." : ""}
                 </span>
                 <span className="msg-actions">
+                  {canPost && (
+                    <button
+                      type="button"
+                      className="msg-action-btn"
+                      title={pinned ? "Открепить" : "Закрепить"}
+                      onClick={() => onTogglePin && onTogglePin(m)}
+                    >
+                      📌
+                    </button>
+                  )}
+                  {canPost && onForward && (
+                    <button
+                      type="button"
+                      className="msg-action-btn"
+                      title="Переслать"
+                      onClick={() => onForward(m)}
+                    >
+                      ➦
+                    </button>
+                  )}
                   {canPost && (
                     <button
                       type="button"
